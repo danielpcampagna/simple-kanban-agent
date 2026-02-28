@@ -11,11 +11,9 @@ use tower_http::cors::{Any, CorsLayer};
 mod error;
 mod git_worktree;
 mod opencode;
-mod opencode_server;
 mod project_init;
 mod store;
 
-use anyhow::Context;
 use error::ApiError;
 use store::{Project, Store, Task, TaskStatus};
 
@@ -26,11 +24,6 @@ struct AppState {
     worktrees_dir: PathBuf,
 }
 
-fn should_start_opencode() -> bool {
-    let v = std::env::var("KANBAN_START_OPENCODE").unwrap_or_else(|_| String::new());
-    matches!(v.to_lowercase().as_str(), "1" | "true" | "yes" | "on")
-}
-
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     let data_dir = std::env::var("KANBAN_DATA_DIR").ok().map(PathBuf::from);
@@ -39,19 +32,8 @@ async fn main() -> anyhow::Result<()> {
         .unwrap_or_else(|_| "worktrees".to_string())
         .into();
 
-    let mut _opencode_child = None::<std::process::Child>;
-    if should_start_opencode() {
-        _opencode_child = Some(
-            opencode_server::spawn_opencode_server().context("start OpenCode server")?,
-        );
-        let base = opencode_server::opencode_base_url();
-        opencode_server::wait_for_opencode_ready(&base).await?;
-    }
-
-    let opencode_url = _opencode_child
-        .as_ref()
-        .map(|_| opencode_server::opencode_base_url())
-        .or_else(|| std::env::var("OPENCODE_SERVER_URL").ok());
+    // OpenCode is started by Nx (opencode-server project); API connects via OPENCODE_SERVER_URL.
+    let opencode_url = std::env::var("OPENCODE_SERVER_URL").ok();
     let opencode = opencode::OpenCodeClient::new(opencode_url);
     let state = AppState {
         store: Arc::new(store),

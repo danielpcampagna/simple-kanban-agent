@@ -1,0 +1,19 @@
+{
+  "name": "opencode-server",
+  "root": "apps/opencode-server",
+  "projectType": "application",
+  "targets": {
+    "serve": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "sh run-serve.sh",
+        "cwd": "apps/opencode-server"
+      },
+      "configurations": {},
+      "continuous": true,
+      "metadata": {
+        "description": "Run OpenCode server (opencode serve) for agent sessions; API and web use OPENCODE_SERVER_URL to connect."
+      }
+    }
+  }
+}

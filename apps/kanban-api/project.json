@@ -1,0 +1,31 @@
+{
+  "name": "kanban-api",
+  "root": "apps/kanban-api",
+  "projectType": "application",
+  "targets": {
+    "serve": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "cargo run",
+        "cwd": "apps/kanban-api"
+      },
+      "configurations": {},
+      "continuous": true,
+      "metadata": {
+        "description": "Run the Kanban API server (Rust)"
+      }
+    },
+    "build": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "cargo build --release",
+        "cwd": "apps/kanban-api"
+      },
+      "configurations": {},
+      "outputs": ["apps/kanban-api/target/release/kanban-api"],
+      "metadata": {
+        "description": "Build the Kanban API (release)"
+      }
+    }
+  }
+}

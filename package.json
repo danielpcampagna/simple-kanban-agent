@@ -3,11 +3,10 @@
   "version": "0.0.0",
   "license": "MIT",
   "scripts": {
-    "dev": "concurrently -n api,web -c blue,green \"cargo run --manifest-path apps/kanban-api/Cargo.toml\" \"nx run @kanban-ai/kanban-web:serve\"",
-    "dev-nx-wip": "nx run-many -t dev -p api,web --parallel",
+    "dev": "nx run-many -t serve --projects=@kanban-ai/kanban-web,kanban-api,opencode-server --parallel",
     "start": "pnpm dev",
-    "build": "nx run-many -t build --projects=@kanban-ai/kanban-web",
-    "build:api": "cargo build --manifest-path apps/kanban-api/Cargo.toml --release"
+    "build": "nx run-many -t build --projects=@kanban-ai/kanban-web,kanban-api",
+    "build:api": "nx run kanban-api:build"
   },
   "private": true,
   "devDependencies": {
@@ -29,7 +28,6 @@
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^4.2.0",
     "@vitest/ui": "^4.0.0",
-    "concurrently": "^9.2.1",
     "jiti": "2.4.2",
     "jsdom": "~22.1.0",
     "nx": "22.5.3",
