@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { KanbanBoard } from './kanban-board';
 import { CreateProjectDialog } from './create-project-dialog';
 import { CreateTaskDialog } from './create-task-dialog';
+import { SettingsDialog } from './settings-dialog';
 import { api, mapTaskFromApi, mapProjectFromApi } from './api';
 import type { Task, Project } from './types';
 import { Button } from '@kanban-ai/ui';
@@ -43,6 +44,7 @@ export function App() {
   const [apiReady, setApiReady] = useState(false);
   const [createProjectOpen, setCreateProjectOpen] = useState(false);
   const [createTaskOpen, setCreateTaskOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   useEffect(() => {
     api.projects
@@ -121,6 +123,9 @@ export function App() {
                 Add task
               </Button>
             )}
+            <Button variant="outline" size="sm" onClick={() => setSettingsOpen(true)}>
+              Settings
+            </Button>
           </div>
         </div>
       </header>
@@ -173,6 +178,11 @@ export function App() {
           onCreated={handleTaskCreated}
         />
       )}
+      <SettingsDialog
+        open={settingsOpen}
+        onOpenChange={setSettingsOpen}
+        tasks={tasks}
+      />
     </div>
   );
 }
