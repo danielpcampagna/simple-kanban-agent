@@ -10,6 +10,7 @@ import {
 } from '@kanban-ai/ui';
 import { api, mapProjectFromApi } from './api';
 import type { Project } from './types';
+import { FolderBrowserDialog } from './folder-browser-dialog';
 
 interface CreateProjectDialogProps {
   open: boolean;
@@ -27,12 +28,14 @@ export function CreateProjectDialog({
   const [description, setDescription] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [browserOpen, setBrowserOpen] = useState(false);
 
   const reset = () => {
     setName('');
     setFolderPath('');
     setDescription('');
     setError('');
+    setBrowserOpen(false);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -87,13 +90,30 @@ export function CreateProjectDialog({
           </div>
           <div>
             <label className="text-sm font-medium mb-1 block">Folder path (created + git init)</label>
-            <input
-              className="w-full rounded-md border bg-background px-3 py-2 text-sm font-mono"
-              value={folderPath}
-              onChange={(e) => setFolderPath(e.target.value)}
-              placeholder="/path/to/project or ./projects/my-project"
-            />
+            <div className="flex gap-2">
+              <input
+                className="flex-1 rounded-md border bg-background px-3 py-2 text-sm font-mono"
+                value={folderPath}
+                onChange={(e) => setFolderPath(e.target.value)}
+                placeholder="/path/to/project or ./projects/my-project"
+              />
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setBrowserOpen(true)}
+              >
+                Browse
+              </Button>
+            </div>
           </div>
+          <FolderBrowserDialog
+            open={browserOpen}
+            onOpenChange={setBrowserOpen}
+            onSelect={(path) => {
+              setFolderPath(path);
+              setBrowserOpen(false);
+            }}
+          />
           <div>
             <label className="text-sm font-medium mb-1 block">Description (optional)</label>
             <textarea

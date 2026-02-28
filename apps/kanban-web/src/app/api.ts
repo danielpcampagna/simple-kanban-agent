@@ -68,7 +68,32 @@ export interface TaskChanges {
   files: FileDiff[];
 }
 
+export interface FsEntry {
+  name: string;
+  path: string;
+  is_dir: boolean;
+}
+
+export interface FsEntriesResponse {
+  current_path: string;
+  parent_path: string | null;
+  entries: FsEntry[];
+}
+
 export const api = {
+  fs: {
+    entries: (path?: string) =>
+      fetchApi<FsEntriesResponse>(
+        path
+          ? `/api/fs/entries?path=${encodeURIComponent(path)}`
+          : '/api/fs/entries'
+      ),
+    mkdir: (parentPath: string, name: string) =>
+      fetchApi<{ path: string }>('/api/fs/mkdir', {
+        method: 'POST',
+        body: JSON.stringify({ parent_path: parentPath, name }),
+      }),
+  },
   tasks: {
     list: (projectId?: string) =>
       fetchApi<Record<string, unknown>[]>(

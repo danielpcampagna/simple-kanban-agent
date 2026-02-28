@@ -29,6 +29,7 @@ The web app and API connect to the OpenCode server; moving a card to **Doing** c
 | `OPENCODE_SERVER_PORT` | Port for the OpenCode server when started by Nx (default: `4096`) |
 | `OPENCODE_SERVER_HOSTNAME` | Hostname for the OpenCode server (default: `127.0.0.1`) |
 | `OPENCODE_CORS` | CORS origin for the OpenCode server, e.g. `http://localhost:4200` if the web app calls it directly |
+| `KANBAN_BROWSE_ROOT` | Root path for the folder browser in “New project” (default: cwd, then `$HOME`). Only paths under this root can be selected. |
 
 ## Development
 

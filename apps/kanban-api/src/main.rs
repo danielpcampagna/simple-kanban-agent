@@ -1,5 +1,5 @@
 use axum::{
-    extract::Path,
+    extract::{Path, Query},
     routing::{get, post},
     Json, Router,
 };
@@ -22,6 +22,8 @@ struct AppState {
     store: Arc<Store>,
     opencode: Arc<opencode::OpenCodeClient>,
     worktrees_dir: PathBuf,
+    /// Root path for folder browser; paths outside this are rejected.
+    browse_root: Option<PathBuf>,
 }
 
 #[tokio::main]
@@ -35,10 +37,16 @@ async fn main() -> anyhow::Result<()> {
     // OpenCode is started by Nx (opencode-server project); API connects via OPENCODE_SERVER_URL.
     let opencode_url = std::env::var("OPENCODE_SERVER_URL").ok();
     let opencode = opencode::OpenCodeClient::new(opencode_url);
+    let browse_root = std::env::var("KANBAN_BROWSE_ROOT")
+        .ok()
+        .map(PathBuf::from)
+        .or_else(|| std::env::var("HOME").ok().map(PathBuf::from))
+        .or_else(|| std::env::current_dir().ok());
     let state = AppState {
         store: Arc::new(store),
         opencode: Arc::new(opencode),
         worktrees_dir,
+        browse_root,
     };
 
     let cors = CorsLayer::new()
@@ -55,6 +63,8 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/tasks/:id/changes", get(get_task_changes))
         .route("/api/tasks/:id/approve", post(approve_task))
         .route("/api/tasks/:id/reject", post(reject_task))
+        .route("/api/fs/entries", get(get_fs_entries))
+        .route("/api/fs/mkdir", post(post_fs_mkdir))
         .layer(cors)
         .with_state(state);
 
@@ -65,6 +75,158 @@ async fn main() -> anyhow::Result<()> {
 
 async fn health() -> Json<serde_json::Value> {
     Json(serde_json::json!({ "healthy": true, "service": "kanban-api" }))
+}
+
+#[derive(Debug, Deserialize)]
+struct FsEntriesQuery {
+    path: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+struct FsEntry {
+    name: String,
+    path: String,
+    is_dir: bool,
+}
+
+#[derive(Debug, Serialize)]
+struct FsEntriesResponse {
+    current_path: String,
+    parent_path: Option<String>,
+    entries: Vec<FsEntry>,
+}
+
+async fn get_fs_entries(
+    axum::extract::State(state): axum::extract::State<AppState>,
+    Query(q): Query<FsEntriesQuery>,
+) -> Result<Json<FsEntriesResponse>, ApiError> {
+    let root = state
+        .browse_root
+        .as_ref()
+        .ok_or_else(|| ApiError::BadRequest("folder browser not configured (set KANBAN_BROWSE_ROOT)".to_string()))?;
+    let root = root
+        .canonicalize()
+        .map_err(|e| ApiError::Internal(anyhow::anyhow!("browse root: {}", e)))?;
+
+    let requested = q.path.as_deref().unwrap_or("").trim();
+    let base = if requested.is_empty() {
+        root.clone()
+    } else {
+        let p = PathBuf::from(requested);
+        let canonical = if p.is_absolute() {
+            p.canonicalize()
+        } else {
+            root.join(p).canonicalize()
+        };
+        canonical.map_err(|_| ApiError::BadRequest("path not found or not accessible".to_string()))?
+    };
+
+    if !base.starts_with(&root) {
+        return Err(ApiError::BadRequest(
+            "path is outside allowed browse root".to_string(),
+        ));
+    }
+
+    let mut entries = Vec::new();
+    let mut read_dir = tokio::fs::read_dir(&base)
+        .await
+        .map_err(|e| ApiError::Internal(anyhow::anyhow!("read dir: {}", e)))?;
+    while let Some(entry) = read_dir
+        .next_entry()
+        .await
+        .map_err(|e| ApiError::Internal(anyhow::anyhow!("read dir entry: {}", e)))? {
+        let path = entry.path();
+        let is_dir = entry
+            .file_type()
+            .await
+            .map(|ft| ft.is_dir())
+            .unwrap_or(false);
+        if is_dir {
+            let name = entry
+                .file_name()
+                .to_string_lossy()
+                .to_string();
+            let full_path = path.to_string_lossy().to_string();
+            entries.push(FsEntry {
+                name,
+                path: full_path,
+                is_dir: true,
+            });
+        }
+    }
+    entries.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+
+    let parent_path = base
+        .parent()
+        .filter(|p| p.starts_with(root.as_path()))
+        .map(|p| p.to_string_lossy().to_string());
+
+    Ok(Json(FsEntriesResponse {
+        current_path: base.to_string_lossy().to_string(),
+        parent_path,
+        entries,
+    }))
+}
+
+#[derive(Debug, Deserialize)]
+struct FsMkdirRequest {
+    parent_path: String,
+    name: String,
+}
+
+#[derive(Debug, Serialize)]
+struct FsMkdirResponse {
+    path: String,
+}
+
+async fn post_fs_mkdir(
+    axum::extract::State(state): axum::extract::State<AppState>,
+    Json(req): Json<FsMkdirRequest>,
+) -> Result<Json<FsMkdirResponse>, ApiError> {
+    let root = state
+        .browse_root
+        .as_ref()
+        .ok_or_else(|| ApiError::BadRequest("folder browser not configured".to_string()))?;
+    let root = root
+        .canonicalize()
+        .map_err(|e| ApiError::Internal(anyhow::anyhow!("browse root: {}", e)))?;
+
+    let parent = PathBuf::from(req.parent_path.trim());
+    let parent = if parent.is_absolute() {
+        parent.canonicalize()
+    } else {
+        root.join(parent).canonicalize()
+    };
+    let parent = parent
+        .map_err(|_| ApiError::BadRequest("parent path not found or not accessible".to_string()))?;
+
+    if !parent.starts_with(&root) {
+        return Err(ApiError::BadRequest(
+            "path is outside allowed browse root".to_string(),
+        ));
+    }
+
+    let name = req.name.trim();
+    if name.is_empty() {
+        return Err(ApiError::BadRequest("folder name is required".to_string()));
+    }
+    if name.contains(std::path::MAIN_SEPARATOR) || name.contains('/') || name.contains('\\') {
+        return Err(ApiError::BadRequest(
+            "folder name must not contain path separators".to_string(),
+        ));
+    }
+
+    let new_path = parent.join(name);
+    if new_path.exists() {
+        return Err(ApiError::BadRequest("a file or folder with that name already exists".to_string()));
+    }
+
+    tokio::fs::create_dir(&new_path)
+        .await
+        .map_err(|e| ApiError::Internal(anyhow::anyhow!("create dir: {}", e)))?;
+
+    let path_str = new_path.to_string_lossy().to_string();
+    Ok(Json(FsMkdirResponse { path: path_str }))
 }
 
 async fn list_projects(
