@@ -43,7 +43,7 @@ export function CreateProjectDialog({
       return;
     }
     if (!folderPath.trim()) {
-      setError('Folder path is required (git repo path)');
+      setError('Folder path is required');
       return;
     }
     setLoading(true);
@@ -69,7 +69,7 @@ export function CreateProjectDialog({
         <DialogHeader>
           <DialogTitle>New project</DialogTitle>
           <DialogDescription>
-            Add a project. Folder path must be the root of a git repository (used for worktrees).
+            Add a project. The folder path will be created if it doesn&apos;t exist and initialized with <code className="text-xs">git init</code> (used for worktrees when tasks move to Doing).
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -86,12 +86,12 @@ export function CreateProjectDialog({
             />
           </div>
           <div>
-            <label className="text-sm font-medium mb-1 block">Folder path (git repo)</label>
+            <label className="text-sm font-medium mb-1 block">Folder path (created + git init)</label>
             <input
               className="w-full rounded-md border bg-background px-3 py-2 text-sm font-mono"
               value={folderPath}
               onChange={(e) => setFolderPath(e.target.value)}
-              placeholder="/path/to/repo"
+              placeholder="/path/to/project or ./projects/my-project"
             />
           </div>
           <div>
