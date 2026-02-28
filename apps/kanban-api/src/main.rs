@@ -11,6 +11,7 @@ use tower_http::cors::{Any, CorsLayer};
 mod error;
 mod git_worktree;
 mod opencode;
+mod project_init;
 mod store;
 
 use error::ApiError;
@@ -75,6 +76,8 @@ async fn create_project(
     axum::extract::State(state): axum::extract::State<AppState>,
     Json(p): Json<Project>,
 ) -> Result<Json<Project>, ApiError> {
+    let folder_path = PathBuf::from(&p.folder_path);
+    project_init::init_project_folder(&folder_path).map_err(ApiError::from_anyhow)?;
     state.store.add_project(p.clone()).await.map_err(ApiError::from_anyhow)?;
     Ok(Json(p))
 }
@@ -154,6 +157,11 @@ async fn update_task(
                     git_worktree::worktree_add(&repo_path, &worktree_path, &updated.id, &updated.title)
                 {
                     if let Ok(session) = state.opencode.create_session(Some(&updated.title)).await {
+                        let initial_prompt = build_initial_agent_prompt(&updated, &project);
+                        let _ = state
+                            .opencode
+                            .send_message(&session.id, &initial_prompt)
+                            .await;
                         updated = state
                             .store
                             .update_task(&id, |t| {
@@ -291,4 +299,15 @@ struct RejectBody {
 
 fn chrono_iso() -> String {
     chrono::Utc::now().to_rfc3339()
+}
+
+fn build_initial_agent_prompt(task: &Task, project: &Project) -> String {
+    let mut s = format!("Task: {}\n\n{}", task.title, task.description);
+    if let Some(ref desc) = project.description {
+        if !desc.is_empty() {
+            s.push_str("\n\nProject context: ");
+            s.push_str(desc);
+        }
+    }
+    s
 }
