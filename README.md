@@ -21,9 +21,13 @@ This starts the Rust API on `http://127.0.0.1:3000` and the Vite frontend on `ht
 |-----|-------------|
 | `KANBAN_DATA_DIR` | Directory for JSON store (default: `./data`) |
 | `KANBAN_WORKTREES_DIR` | Directory for git worktrees (default: `./worktrees`) |
-| `OPENCODE_SERVER_URL` | OpenCode Server URL (default: `http://127.0.0.1:4096`) for session creation when a task moves to Doing |
+| `OPENCODE_SERVER_URL` | OpenCode Server URL when not auto-starting (default: `http://127.0.0.1:4096`) |
+| `KANBAN_START_OPENCODE` | Set to `1` or `true` to spawn `opencode serve` with the API so a session is created when a task moves to Doing |
+| `OPENCODE_SERVER_PORT` | Port for the spawned OpenCode server (default: `4096`) |
+| `OPENCODE_SERVER_HOSTNAME` | Hostname for the spawned OpenCode server (default: `127.0.0.1`) |
+| `OPENCODE_CORS` | Optional CORS origin for the OpenCode server (e.g. `http://localhost:4200`) |
 
-Projects use `folder_path` as the git repo path; moving a task to **Doing** creates a worktree and an OpenCode session (if the server is reachable).
+With `KANBAN_START_OPENCODE=true`, the API starts the OpenCode server on startup; moving a card to **Doing** then only creates a git worktree and a new OpenCode session (plus an initial prompt). Otherwise, run `opencode serve` yourself and set `OPENCODE_SERVER_URL` if needed.
 
 ---
 
