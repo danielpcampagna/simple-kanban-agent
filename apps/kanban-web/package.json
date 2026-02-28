@@ -1,0 +1,14 @@
+{
+  "name": "@kanban-ai/kanban-web",
+  "version": "0.0.1",
+  "private": true,
+  "dependencies": {
+    "@hello-pangea/dnd": "^18.0.1",
+    "@kanban-ai/ui": "workspace:*"
+  },
+  "devDependencies": {
+    "autoprefixer": "^10.4.27",
+    "postcss": "^8.5.6",
+    "tailwindcss": "^3.4.19"
+  }
+}
