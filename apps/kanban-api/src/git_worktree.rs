@@ -6,7 +6,8 @@ use serde::Serialize;
 use std::path::Path;
 use std::process::Command;
 
-fn branch_name_from_title(task_id: &str, title: &str) -> String {
+/// Branch name used by git (e.g. "task/slug-taskid"). Use branch_slug_for_path() for a path-safe component.
+pub fn branch_name_from_title(task_id: &str, title: &str) -> String {
     let slug: String = title
         .chars()
         .map(|c| if c.is_alphanumeric() || c == '-' || c == '_' { c } else { '-' })
@@ -15,6 +16,23 @@ fn branch_name_from_title(task_id: &str, title: &str) -> String {
     let slug = slug.trim_matches('-');
     let slug = if slug.is_empty() { "task" } else { slug };
     format!("task/{}-{}", slug, task_id)
+}
+
+/// Path-safe branch component: slashes replaced by dashes.
+pub fn branch_slug_for_path(branch_name: &str) -> String {
+    branch_name.replace('/', "-")
+}
+
+/// Task folder name for worktree path: /tmp/<project_slug>/task/<task_folder_slug>.
+pub fn task_folder_slug(task_id: &str, title: &str) -> String {
+    let slug: String = title
+        .chars()
+        .map(|c| if c.is_alphanumeric() || c == '-' || c == '_' { c } else { '-' })
+        .collect::<String>()
+        .to_lowercase();
+    let slug = slug.trim_matches('-');
+    let slug = if slug.is_empty() { "task" } else { slug };
+    format!("{}-{}", slug, task_id)
 }
 
 /// Create a new worktree: branch from default branch, worktree at `worktree_path`.

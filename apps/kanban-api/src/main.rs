@@ -1,6 +1,6 @@
 use axum::{
     extract::{Path, Query},
-    routing::{get, post},
+    routing::{get, patch, post},
     Json, Router,
 };
 use serde::{Deserialize, Serialize};
@@ -15,13 +15,12 @@ mod project_init;
 mod store;
 
 use error::ApiError;
-use store::{Project, Store, Task, TaskStatus};
+use store::{AppSettingsPatch, Project, Store, Task, TaskStatus};
 
 #[derive(Clone)]
 struct AppState {
     store: Arc<Store>,
     opencode: Arc<opencode::OpenCodeClient>,
-    worktrees_dir: PathBuf,
     /// Root path for folder browser; paths outside this are rejected.
     browse_root: Option<PathBuf>,
 }
@@ -30,9 +29,6 @@ struct AppState {
 async fn main() -> anyhow::Result<()> {
     let data_dir = std::env::var("KANBAN_DATA_DIR").ok().map(PathBuf::from);
     let store = Store::new(data_dir).await?;
-    let worktrees_dir = std::env::var("KANBAN_WORKTREES_DIR")
-        .unwrap_or_else(|_| "worktrees".to_string())
-        .into();
 
     // OpenCode is started by Nx (opencode-server project); API connects via OPENCODE_SERVER_URL.
     let opencode_url = std::env::var("OPENCODE_SERVER_URL").ok();
@@ -45,7 +41,6 @@ async fn main() -> anyhow::Result<()> {
     let state = AppState {
         store: Arc::new(store),
         opencode: Arc::new(opencode),
-        worktrees_dir,
         browse_root,
     };
 
@@ -64,6 +59,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/tasks/:id/reject", post(reject_task))
         .route("/api/fs/entries", get(get_fs_entries))
         .route("/api/fs/mkdir", post(post_fs_mkdir))
+        .route("/api/settings", get(get_settings).patch(patch_settings))
         .layer(cors)
         .with_state(state);
 
@@ -274,6 +270,63 @@ async fn create_task(
         t.started_at = Some(chrono_iso());
     }
     state.store.add_task(t.clone()).await.map_err(ApiError::from_anyhow)?;
+
+    // Create worktree when the task is created so the session can start in it (on move to DOING).
+    if let Some(project) = state.store.project_by_id(&t.project_id).await {
+        let repo_path = PathBuf::from(&project.folder_path);
+        if repo_path.is_dir() {
+            project_init::ensure_repo_has_commit(&repo_path).map_err(ApiError::from_anyhow)?;
+            let settings = state.store.get_settings().await;
+            let worktrees_base = settings
+                .worktrees_base
+                .filter(|b| !b.trim().is_empty())
+                .unwrap_or_else(|| "/tmp".to_string());
+            let base = PathBuf::from(worktrees_base.trim());
+            let base = if base.as_os_str().is_empty() {
+                PathBuf::from("/tmp")
+            } else {
+                base
+            };
+            let base_abs = base.canonicalize().unwrap_or(base);
+            let task_slug = git_worktree::task_folder_slug(&t.id, &t.title);
+            let project_slug = slugify_project_name(&project.name);
+            // Path: /tmp/<project_slug>/task/<task_slug>/ (e.g. /tmp/test13/task/create_snake_game-<id>).
+            let worktree_path = base_abs
+                .join(&project_slug)
+                .join("task")
+                .join(&task_slug);
+            if let Some(parent) = worktree_path.parent() {
+                tokio::fs::create_dir_all(parent)
+                    .await
+                    .map_err(|e| ApiError::Internal(anyhow::anyhow!("create worktree parent dir: {}", e)))?;
+            }
+
+            match git_worktree::worktree_add(&repo_path, &worktree_path, &t.id, &t.title) {
+                Ok((branch, path)) => {
+                    let path_abs = PathBuf::from(&path)
+                        .canonicalize()
+                        .unwrap_or_else(|_| PathBuf::from(&path));
+                    let path_to_store = path_abs.to_string_lossy().to_string();
+                    let updated = state
+                        .store
+                        .update_task(&t.id, |task| {
+                            task.worktree_branch = Some(branch);
+                            task.worktree_path = Some(path_to_store);
+                        })
+                        .await
+                        .map_err(ApiError::from_anyhow)?
+                        .unwrap_or(t.clone());
+                    return Ok(Json(updated));
+                }
+                Err(e) => {
+                    return Err(ApiError::BadRequest(format!(
+                        "git worktree creation failed: {}. Ensure the project folder is a git repo with at least one commit.",
+                        e
+                    )));
+                }
+            }
+        }
+    }
     Ok(Json(t))
 }
 
@@ -282,8 +335,7 @@ async fn update_task(
     Path(id): Path<String>,
     Json(patch): Json<serde_json::Value>,
 ) -> Result<Json<Task>, ApiError> {
-    let old_task = state.store.task_by_id(&id).await.ok_or(ApiError::NotFound)?;
-    let mut updated = state
+    let updated = state
         .store
         .update_task(&id, |t| {
             if let Some(status_val) = patch.get("status") {
@@ -308,47 +360,7 @@ async fn update_task(
         .map_err(ApiError::from_anyhow)?
         .ok_or(ApiError::NotFound)?;
 
-    if updated.status == TaskStatus::Doing
-        && updated.open_code_session_id.is_none()
-        && old_task.status != TaskStatus::Doing
-    {
-        if let Some(project) = state.store.project_by_id(&updated.project_id).await {
-            let repo_path = PathBuf::from(&project.folder_path);
-            let worktree_path = state.worktrees_dir.join(&updated.id);
-            if repo_path.is_dir() {
-                if let Ok((branch, path)) =
-                    git_worktree::worktree_add(&repo_path, &worktree_path, &updated.id, &updated.title)
-                {
-                    if let Ok(session) = state
-                        .opencode
-                        .create_session_in_project(
-                            &project.id,
-                            &path,
-                            Some(&updated.title),
-                        )
-                        .await
-                    {
-                        let initial_prompt = build_initial_agent_prompt(&updated, &project);
-                        let _ = state
-                            .opencode
-                            .send_message(&session.id, &initial_prompt)
-                            .await;
-                        updated = state
-                            .store
-                            .update_task(&id, |t| {
-                                t.worktree_branch = Some(branch);
-                                t.worktree_path = Some(path);
-                                t.open_code_session_id = Some(session.id);
-                            })
-                            .await
-                            .map_err(ApiError::from_anyhow)?
-                            .unwrap_or(updated);
-                    }
-                }
-            }
-        }
-    }
-
+    // Session is created by the frontend when moving to DOING (no human intervention).
     Ok(Json(updated))
 }
 
@@ -432,8 +444,54 @@ struct RejectBody {
     feedback: String,
 }
 
+#[derive(Debug, Serialize)]
+struct SettingsResponse {
+    worktrees_base: String,
+}
+
+async fn get_settings(
+    axum::extract::State(state): axum::extract::State<AppState>,
+) -> Result<Json<SettingsResponse>, ApiError> {
+    let s = state.store.get_settings().await;
+    let worktrees_base = s
+        .worktrees_base
+        .filter(|b| !b.trim().is_empty())
+        .unwrap_or_else(|| "/tmp".to_string());
+    Ok(Json(SettingsResponse { worktrees_base }))
+}
+
+async fn patch_settings(
+    axum::extract::State(state): axum::extract::State<AppState>,
+    Json(patch): Json<AppSettingsPatch>,
+) -> Result<Json<SettingsResponse>, ApiError> {
+    let s = state
+        .store
+        .update_settings(patch)
+        .await
+        .map_err(ApiError::from_anyhow)?;
+    let worktrees_base = s
+        .worktrees_base
+        .filter(|b| !b.trim().is_empty())
+        .unwrap_or_else(|| "/tmp".to_string());
+    Ok(Json(SettingsResponse { worktrees_base }))
+}
+
 fn chrono_iso() -> String {
     chrono::Utc::now().to_rfc3339()
+}
+
+/// Slug for use in worktree path: lowercase, non-alphanumeric to dash, trim dashes.
+fn slugify_project_name(name: &str) -> String {
+    let s: String = name
+        .chars()
+        .map(|c| if c.is_alphanumeric() || c == '-' || c == '_' { c } else { '-' })
+        .collect();
+    let s = s.to_lowercase().trim_matches('-').to_string();
+    if s.is_empty() {
+        "project".to_string()
+    } else {
+        s
+    }
 }
 
 fn build_initial_agent_prompt(task: &Task, project: &Project) -> String {
