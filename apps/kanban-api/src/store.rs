@@ -47,6 +47,12 @@ pub struct Task {
     pub worktree_branch: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rejection_feedback: Option<String>,
+    /// OpenCode server base URL for this task (backend starts one per task in worktree).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub opencode_server_url: Option<String>,
+    /// OpenCode server HTTP basic auth password (username: opencode).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub opencode_server_password: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]

@@ -43,6 +43,8 @@ export function mapTaskFromApi(t: Record<string, unknown>): import('./types').Ta
     worktreePath: t.worktree_path as string | null | undefined,
     worktreeBranch: t.worktree_branch as string | null | undefined,
     rejectionFeedback: t.rejection_feedback as string | null | undefined,
+    opencodeServerUrl: t.opencode_server_url as string | null | undefined,
+    opencodeServerPassword: t.opencode_server_password as string | null | undefined,
   };
 }
 

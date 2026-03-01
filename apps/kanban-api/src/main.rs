@@ -11,6 +11,7 @@ use tower_http::cors::{Any, CorsLayer};
 mod error;
 mod git_worktree;
 mod opencode;
+mod opencode_server;
 mod project_init;
 mod store;
 
@@ -20,7 +21,8 @@ use store::{AppSettingsPatch, Project, Store, Task, TaskStatus};
 #[derive(Clone)]
 struct AppState {
     store: Arc<Store>,
-    opencode: Arc<opencode::OpenCodeClient>,
+    /// Per-task OpenCode servers (start in worktree, stop on approve).
+    opencode_servers: Arc<opencode_server::OpenCodeServerManager>,
     /// Root path for folder browser; paths outside this are rejected.
     browse_root: Option<PathBuf>,
 }
@@ -30,9 +32,8 @@ async fn main() -> anyhow::Result<()> {
     let data_dir = std::env::var("KANBAN_DATA_DIR").ok().map(PathBuf::from);
     let store = Store::new(data_dir).await?;
 
-    // OpenCode is started by Nx (opencode-server project); API connects via OPENCODE_SERVER_URL.
-    let opencode_url = std::env::var("OPENCODE_SERVER_URL").ok();
-    let opencode = opencode::OpenCodeClient::new(opencode_url);
+    let cors_origin = std::env::var("KANBAN_CORS_ORIGIN").ok();
+    let opencode_servers = Arc::new(opencode_server::OpenCodeServerManager::new(cors_origin));
     let browse_root = std::env::var("KANBAN_BROWSE_ROOT")
         .ok()
         .map(PathBuf::from)
@@ -40,7 +41,7 @@ async fn main() -> anyhow::Result<()> {
         .or_else(|| std::env::current_dir().ok());
     let state = AppState {
         store: Arc::new(store),
-        opencode: Arc::new(opencode),
+        opencode_servers,
         browse_root,
     };
 
@@ -360,7 +361,35 @@ async fn update_task(
         .map_err(ApiError::from_anyhow)?
         .ok_or(ApiError::NotFound)?;
 
-    // Session is created by the frontend when moving to DOING (no human intervention).
+    // When moving to DOING: start a dedicated OpenCode server in the task's worktree (one server per folder).
+    let mut updated = updated;
+    if updated.status == TaskStatus::Doing
+        && updated.opencode_server_url.is_none()
+        && updated.worktree_path.as_ref().map(|p| std::path::Path::new(p).is_dir()).unwrap_or(false)
+    {
+        let worktree_path = PathBuf::from(updated.worktree_path.as_deref().unwrap());
+        match state.opencode_servers.start(&id, &worktree_path).await {
+            Ok((url, password)) => {
+                if let Some(t) = state
+                    .store
+                    .update_task(&id, |t| {
+                        t.opencode_server_url = Some(url);
+                        t.opencode_server_password = Some(password);
+                    })
+                    .await
+                    .map_err(ApiError::from_anyhow)?
+                {
+                    updated = t;
+                }
+            }
+            Err(e) => {
+                return Err(ApiError::BadRequest(format!(
+                    "failed to start OpenCode server in worktree: {}",
+                    e
+                )));
+            }
+        }
+    }
     Ok(Json(updated))
 }
 
@@ -405,6 +434,7 @@ async fn approve_task(
         .as_ref()
         .map(PathBuf::from)
         .ok_or(ApiError::NotFound)?;
+    state.opencode_servers.stop(&id);
     git_worktree::merge_branch_into_main(&repo_path, branch).map_err(ApiError::from_anyhow)?;
     git_worktree::worktree_remove(&repo_path, &worktree_path, branch)
         .map_err(ApiError::from_anyhow)?;
@@ -415,6 +445,8 @@ async fn approve_task(
             t.completed_at = Some(chrono_iso());
             t.worktree_path = None;
             t.worktree_branch = None;
+            t.opencode_server_url = None;
+            t.opencode_server_password = None;
         })
         .await
         .map_err(ApiError::from_anyhow)?

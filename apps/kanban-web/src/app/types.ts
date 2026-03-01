@@ -16,6 +16,10 @@ export interface Task {
   worktreePath?: string | null;
   worktreeBranch?: string | null;
   rejectionFeedback?: string | null;
+  /** OpenCode server base URL for this task (backend starts one per task in worktree). */
+  opencodeServerUrl?: string | null;
+  /** OpenCode server HTTP basic auth password (username: opencode). */
+  opencodeServerPassword?: string | null;
   needsAttention?: boolean;
   comments?: Comment[];
   history?: HistoryEntry[];

@@ -13,3 +13,6 @@ anyhow = "1"
 thiserror = "1"
 chrono = { version = "0.4", features = ["serde"] }
 reqwest = { version = "0.12", features = ["json"] }
+opencode-sdk-rs = "0.2"
+http = "1"
+base64 = "0.22"

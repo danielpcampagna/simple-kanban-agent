@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "license": "MIT",
   "scripts": {
-    "dev": "nx run-many -t serve --projects=@kanban-ai/kanban-web,kanban-api,opencode-server --parallel",
+    "dev": "nx run-many -t serve --projects=@kanban-ai/kanban-web,kanban-api --parallel",
     "start": "pnpm dev",
     "build": "nx run-many -t build --projects=@kanban-ai/kanban-web,kanban-api",
     "build:api": "nx run kanban-api:build"

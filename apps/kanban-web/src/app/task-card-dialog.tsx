@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Button,
   Card,
@@ -14,8 +14,9 @@ import {
   DialogFooter,
 } from '@kanban-ai/ui';
 import { api, mapTaskFromApi, type TaskChanges } from './api';
-import { opencode, type OpenCodeMessage } from './opencode';
+import { createClient, type OpenCodeMessage } from './opencode';
 import type { Task } from './types';
+
 
 interface TaskCardDialogProps {
   task: Task;
@@ -44,15 +45,25 @@ export function TaskCardDialog({
   const [startSessionLoading, setStartSessionLoading] = useState(false);
   const [startSessionError, setStartSessionError] = useState('');
 
+  const opencodeClient = useMemo(() => {
+    if (!task.opencodeServerUrl) return null;
+    return createClient(task.opencodeServerUrl, task.opencodeServerPassword);
+  }, [task.opencodeServerUrl, task.opencodeServerPassword]);
+
   const loadMessages = useCallback(async () => {
-    if (!task.openCodeSessionId) return;
+    if (!task.openCodeSessionId || !opencodeClient) return;
     try {
-      const list = await opencode.listMessages(task.openCodeSessionId, 50);
-      setMessages(Array.isArray(list) ? list : []);
+      const list = await opencodeClient.listMessages(task.openCodeSessionId, 50);
+      const arr = Array.isArray(list)
+        ? list
+        : (list && typeof list === 'object' && Array.isArray((list as { messages?: unknown[] }).messages)
+            ? (list as { messages: OpenCodeMessage[] }).messages
+            : []);
+      setMessages(arr);
     } catch {
       setMessages([]);
     }
-  }, [task.openCodeSessionId]);
+  }, [task.openCodeSessionId, opencodeClient]);
 
   const loadChanges = useCallback(async () => {
     try {
@@ -72,12 +83,12 @@ export function TaskCardDialog({
     }
   }, [open, activeTab, task.openCodeSessionId, loadMessages]);
 
-  // Refetch session messages every 5s while the user is on the Chat tab.
+  // Keep connected to the OpenCode server event stream so messages update in real time.
   useEffect(() => {
-    if (!open || activeTab !== 'chat' || !task.openCodeSessionId) return;
-    const interval = setInterval(() => loadMessages(), 5000);
-    return () => clearInterval(interval);
-  }, [open, activeTab, task.openCodeSessionId, loadMessages]);
+    if (!open || activeTab !== 'chat' || !task.openCodeSessionId || !opencodeClient) return;
+    const unsubscribe = opencodeClient.subscribeEventStream(() => loadMessages());
+    return unsubscribe;
+  }, [open, activeTab, task.openCodeSessionId, opencodeClient, loadMessages]);
 
   useEffect(() => {
     if (open && activeTab === 'changes' && task.status === 'REVISION') {
@@ -87,10 +98,10 @@ export function TaskCardDialog({
 
   const handleSendMessage = async () => {
     const text = chatInput.trim();
-    if (!text || chatLoading || !task.openCodeSessionId) return;
+    if (!text || chatLoading || !task.openCodeSessionId || !opencodeClient) return;
     setChatLoading(true);
     try {
-      await opencode.sendMessage(task.openCodeSessionId, text);
+      await opencodeClient.sendMessage(task.openCodeSessionId, text);
       setChatInput('');
       await loadMessages();
     } finally {
@@ -122,21 +133,18 @@ export function TaskCardDialog({
   };
 
   const handleStartSession = async () => {
-    if (task.openCodeSessionId || startSessionLoading) return;
-    if (!task.worktreePath) {
-      setStartSessionError('Worktree path is required (task worktree is created when the task is created)');
+    if (task.openCodeSessionId || startSessionLoading || !opencodeClient) return;
+    if (!task.opencodeServerUrl) {
+      setStartSessionError('OpenCode server is not running for this task. Move the task to Doing first.');
       return;
     }
     setStartSessionError('');
     setStartSessionLoading(true);
     try {
-      const session = await opencode.createSessionInProject(
-        project?.id ?? task.projectId ?? '',
-        task.worktreePath,
-        task.title
-      );
-      const initialPrompt = `Task: ${task.title}\n\n${task.description || ''}`;
-      await opencode.sendMessage(session.id, initialPrompt);
+      const session = await opencodeClient.createSession(task.title);
+      const taskContext = `Task: ${task.title}\n\n${task.description || ''}`;
+      const prompt = `${taskContext}\n\nStart coding RIGHT NOW. Do not ask anything else. Execute the task.`;
+      await opencodeClient.promptAsync(session.id, prompt);
       const updated = await api.tasks.update(task.id, {
         open_code_session_id: session.id,
       });
@@ -255,7 +263,7 @@ export function TaskCardDialog({
                   <Button
                     size="sm"
                     onClick={handleStartSession}
-                    disabled={startSessionLoading || !task.worktreePath}
+                    disabled={startSessionLoading || !opencodeClient}
                   >
                     {startSessionLoading ? 'Starting…' : 'Start OpenCode session'}
                   </Button>
