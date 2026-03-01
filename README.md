@@ -15,7 +15,7 @@ This starts three services via Nx (in parallel):
 - **Backend API:** `http://127.0.0.1:3000` — `apps/kanban-api` (Rust, Axum)
 - **OpenCode server:** `http://127.0.0.1:4096` — `opencode serve` for agent sessions
 
-The web app and API connect to the OpenCode server; moving a card to **Doing** creates a git worktree and a new OpenCode session (with an initial prompt).
+The **web app** connects **directly** to the OpenCode server for session creation and chat (messages). The **API** connects to OpenCode when moving a card to **Doing** (creates worktree + session + initial prompt).
 
 - **UI package:** `packages/ui` (isolated Shadcn components)
 
@@ -28,7 +28,8 @@ The web app and API connect to the OpenCode server; moving a card to **Doing** c
 | `OPENCODE_SERVER_URL` | OpenCode server URL used by the API (default: `http://127.0.0.1:4096`) |
 | `OPENCODE_SERVER_PORT` | Port for the OpenCode server when started by Nx (default: `4096`) |
 | `OPENCODE_SERVER_HOSTNAME` | Hostname for the OpenCode server (default: `127.0.0.1`) |
-| `OPENCODE_CORS` | CORS origin for the OpenCode server, e.g. `http://localhost:4200` if the web app calls it directly |
+| `OPENCODE_CORS` | CORS origin for the OpenCode server; set to the web app origin (e.g. `http://localhost:4200`) so the frontend can call OpenCode directly |
+| `VITE_OPENCODE_SERVER_URL` | OpenCode server URL used by the **frontend** for sessions and chat (default: `http://127.0.0.1:4096`) |
 | `KANBAN_BROWSE_ROOT` | Root path for the folder browser in “New project” (default: cwd, then `$HOME`). Only paths under this root can be selected. |
 
 ## Development
@@ -41,8 +42,8 @@ Services are started with **Nx** (no longer `concurrently`). The root script `pn
 | `kanban-api`       | Rust API          | `http://127.0.0.1:3000`  | `apps/kanban-api/project.json` |
 | `opencode-server`  | OpenCode server   | `http://127.0.0.1:4096`  | `apps/opencode-server/project.json` + `run-serve.sh` |
 
-- The **API** talks to OpenCode via `OPENCODE_SERVER_URL` (default `http://127.0.0.1:4096`). It does not spawn OpenCode; Nx starts it.
-- Moving a card to **Doing** creates a git worktree and a new OpenCode session and sends the initial task prompt.
+- The **frontend** talks to OpenCode directly via `VITE_OPENCODE_SERVER_URL` (default `http://127.0.0.1:4096`) for creating sessions and listing/sending chat messages.
+- The **API** talks to OpenCode via `OPENCODE_SERVER_URL` only when moving a card to **Doing** (worktree + session + initial prompt). It does not spawn OpenCode; Nx starts it.
 
 ### Running services
 

@@ -116,17 +116,6 @@ export const api = {
         method: 'PATCH',
         body: JSON.stringify(patch),
       }),
-    messages: (taskId: string, limit?: number) =>
-      fetchApi<TaskMessage[]>(
-        limit
-          ? `/api/tasks/${taskId}/messages?limit=${limit}`
-          : `/api/tasks/${taskId}/messages`
-      ),
-    sendMessage: (taskId: string, text: string) =>
-      fetchApi<TaskMessage>(`/api/tasks/${taskId}/messages`, {
-        method: 'POST',
-        body: JSON.stringify({ text }),
-      }),
     changes: (taskId: string) =>
       fetchApi<TaskChanges>(`/api/tasks/${taskId}/changes`),
     approve: (taskId: string) =>
@@ -137,10 +126,6 @@ export const api = {
       fetchApi<Record<string, unknown>>(`/api/tasks/${taskId}/reject`, {
         method: 'POST',
         body: JSON.stringify({ feedback }),
-      }),
-    startSession: (taskId: string) =>
-      fetchApi<Record<string, unknown>>(`/api/tasks/${taskId}/start-session`, {
-        method: 'POST',
       }),
   },
   projects: {

@@ -13,7 +13,8 @@ import {
   DialogDescription,
   DialogFooter,
 } from '@kanban-ai/ui';
-import { api, mapTaskFromApi, type TaskMessage, type TaskChanges } from './api';
+import { api, mapTaskFromApi, type TaskChanges } from './api';
+import { opencode, type OpenCodeMessage } from './opencode';
 import type { Task } from './types';
 
 interface TaskCardDialogProps {
@@ -30,7 +31,7 @@ export function TaskCardDialog({
   onTaskUpdate,
 }: TaskCardDialogProps) {
   const [activeTab, setActiveTab] = useState<'details' | 'chat' | 'changes'>('details');
-  const [messages, setMessages] = useState<TaskMessage[]>([]);
+  const [messages, setMessages] = useState<OpenCodeMessage[]>([]);
   const [chatInput, setChatInput] = useState('');
   const [chatLoading, setChatLoading] = useState(false);
   const [changes, setChanges] = useState<TaskChanges | null>(null);
@@ -44,12 +45,12 @@ export function TaskCardDialog({
   const loadMessages = useCallback(async () => {
     if (!task.openCodeSessionId) return;
     try {
-      const list = await api.tasks.messages(task.id, 50);
+      const list = await opencode.listMessages(task.openCodeSessionId, 50);
       setMessages(Array.isArray(list) ? list : []);
     } catch {
       setMessages([]);
     }
-  }, [task.id, task.openCodeSessionId]);
+  }, [task.openCodeSessionId]);
 
   const loadChanges = useCallback(async () => {
     try {
@@ -77,10 +78,10 @@ export function TaskCardDialog({
 
   const handleSendMessage = async () => {
     const text = chatInput.trim();
-    if (!text || chatLoading) return;
+    if (!text || chatLoading || !task.openCodeSessionId) return;
     setChatLoading(true);
     try {
-      await api.tasks.sendMessage(task.id, text);
+      await opencode.sendMessage(task.openCodeSessionId, text);
       setChatInput('');
       await loadMessages();
     } finally {
@@ -116,7 +117,12 @@ export function TaskCardDialog({
     setStartSessionError('');
     setStartSessionLoading(true);
     try {
-      const updated = await api.tasks.startSession(task.id);
+      const session = await opencode.createSession(task.title);
+      const initialPrompt = `Task: ${task.title}\n\n${task.description || ''}`;
+      await opencode.sendMessage(session.id, initialPrompt);
+      const updated = await api.tasks.update(task.id, {
+        open_code_session_id: session.id,
+      });
       onTaskUpdate(mapTaskFromApi(updated as Record<string, unknown>));
     } catch (e) {
       setStartSessionError(e instanceof Error ? e.message : 'Failed to start session');
@@ -349,7 +355,7 @@ export function TaskCardDialog({
   );
 }
 
-function MessageBubble({ msg }: { msg: TaskMessage }) {
+function MessageBubble({ msg }: { msg: OpenCodeMessage }) {
   const parts = msg.parts ?? [];
   const text = parts
     .map((p: unknown) => {
