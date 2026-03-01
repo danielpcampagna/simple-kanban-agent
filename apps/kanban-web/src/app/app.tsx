@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { KanbanBoard } from './kanban-board';
 import { CreateProjectDialog } from './create-project-dialog';
 import { CreateTaskDialog } from './create-task-dialog';
 import { SettingsDialog } from './settings-dialog';
 import { api, mapTaskFromApi, mapProjectFromApi } from './api';
+import { opencode, type OpenCodeMessage } from './opencode';
 import type { Task, Project } from './types';
 import { Button } from '@kanban-ai/ui';
 
@@ -45,6 +46,46 @@ export function App() {
   const [createProjectOpen, setCreateProjectOpen] = useState(false);
   const [createTaskOpen, setCreateTaskOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  /** Cache of OpenCode session messages; kept up to date by background polling. */
+  const [sessionMessages, setSessionMessages] = useState<Record<string, OpenCodeMessage[]>>({});
+  const sessionIdsRef = useRef<string[]>([]);
+
+  useEffect(() => {
+    sessionIdsRef.current = tasks
+      .map((t) => t.openCodeSessionId)
+      .filter((id): id is string => !!id);
+  }, [tasks]);
+
+  useEffect(() => {
+    const poll = () => {
+      sessionIdsRef.current.forEach((sessionId) => {
+        opencode
+          .listMessages(sessionId, 50)
+          .then((list) =>
+            setSessionMessages((prev) => ({
+              ...prev,
+              [sessionId]: Array.isArray(list) ? list : [],
+            }))
+          )
+          .catch(() => {});
+      });
+    };
+    poll();
+    const intervalId = setInterval(poll, 5000);
+    return () => clearInterval(intervalId);
+  }, []);
+
+  const refreshSessionMessages = useCallback((sessionId: string) => {
+    opencode
+      .listMessages(sessionId, 50)
+      .then((list) =>
+        setSessionMessages((prev) => ({
+          ...prev,
+          [sessionId]: Array.isArray(list) ? list : [],
+        }))
+      )
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     api.projects
@@ -161,6 +202,8 @@ export function App() {
               tasks={tasks}
               onTasksChange={handleTasksChange}
               onTaskStatusChange={apiReady ? handleTaskStatusChange : undefined}
+              sessionMessages={sessionMessages}
+              refreshSessionMessages={refreshSessionMessages}
             />
           </>
         )}
