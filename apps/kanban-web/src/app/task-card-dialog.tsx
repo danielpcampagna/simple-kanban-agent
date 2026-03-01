@@ -191,12 +191,11 @@ export function TaskCardDialog({
                 <p><span className="text-muted-foreground">Type:</span> {task.type ?? '—'}</p>
                 <p><span className="text-muted-foreground">Assignee:</span> {task.assignee ?? '—'}</p>
                 <p><span className="text-muted-foreground">Status:</span> {task.status}</p>
+                <p><span className="text-muted-foreground">Project folder:</span> {project?.folderPath ?? '—'}</p>
+                <p><span className="text-muted-foreground">OpenCode session ID:</span> {task.openCodeSessionId ?? '—'}</p>
                 <p><span className="text-muted-foreground">Created:</span> {task.createdAt}</p>
                 {task.startedAt && <p><span className="text-muted-foreground">Started:</span> {task.startedAt}</p>}
                 {task.completedAt && <p><span className="text-muted-foreground">Completed:</span> {task.completedAt}</p>}
-                {task.openCodeSessionId && (
-                  <p><span className="text-muted-foreground">Agent session:</span> {task.openCodeSessionId}</p>
-                )}
               </CardContent>
             </Card>
             {task.attachments && task.attachments.length > 0 && (
