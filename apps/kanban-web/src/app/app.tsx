@@ -4,6 +4,7 @@ import { CreateProjectDialog } from './create-project-dialog';
 import { CreateTaskDialog } from './create-task-dialog';
 import { SettingsDialog } from './settings-dialog';
 import { api, mapTaskFromApi, mapProjectFromApi } from './api';
+import { opencode } from './opencode';
 import type { Task, Project } from './types';
 import { Button } from '@kanban-ai/ui';
 
@@ -75,10 +76,42 @@ export function App() {
     setTasks(next);
   }, []);
 
-  const handleTaskStatusChange = useCallback(async (taskId: string, newStatus: Task['status']) => {
-    const updated = await api.tasks.update(taskId, { status: newStatus });
-    return mapTaskFromApi(updated as Record<string, unknown>);
-  }, []);
+  const handleTaskStatusChange = useCallback(
+    async (taskId: string, newStatus: Task['status']) => {
+      const updated = await api.tasks.update(taskId, { status: newStatus });
+      let mapped = mapTaskFromApi(updated as Record<string, unknown>);
+      // When moving to DOING: frontend starts OpenCode session in worktree and sends task prompt (no human intervention).
+      if (
+        newStatus === 'DOING' &&
+        mapped.worktreePath &&
+        !mapped.openCodeSessionId
+      ) {
+        try {
+          const project = projects.find((p) => p.id === mapped.projectId);
+          const prompt = [
+            `Task: ${mapped.title}`,
+            '',
+            mapped.description || '',
+            project?.description ? `\n\nProject context: ${project.description}` : '',
+          ].join('\n').trim();
+          const session = await opencode.createSessionInProject(
+            mapped.projectId ?? '',
+            mapped.worktreePath,
+            mapped.title
+          );
+          await opencode.sendMessage(session.id, prompt);
+          const withSession = await api.tasks.update(taskId, {
+            open_code_session_id: session.id,
+          });
+          mapped = mapTaskFromApi(withSession as Record<string, unknown>);
+        } catch {
+          // Leave task in DOING; session can be started manually from the chat tab
+        }
+      }
+      return mapped;
+    },
+    [projects]
+  );
 
   const handleProjectCreated = useCallback((project: Project) => {
     setProjects((prev) => [...prev, project]);

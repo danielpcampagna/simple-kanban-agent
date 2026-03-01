@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import {
   Dialog,
   DialogContent,
@@ -12,6 +12,7 @@ import {
 } from '@kanban-ai/ui';
 import type { Task } from './types';
 import { getTheme, setTheme, type Theme } from './theme';
+import { api } from './api';
 
 interface SettingsDialogProps {
   open: boolean;
@@ -25,12 +26,43 @@ const THEME_OPTIONS: { value: Theme; label: string }[] = [
   { value: 'system', label: 'System' },
 ];
 
+const DEFAULT_WORKTREES_BASE = '/tmp';
+
 export function SettingsDialog({ open, onOpenChange, tasks }: SettingsDialogProps) {
   const [theme, setThemeState] = useState<Theme>(() => getTheme());
+  const [worktreesBase, setWorktreesBase] = useState(DEFAULT_WORKTREES_BASE);
+  const [worktreesBaseSaving, setWorktreesBaseSaving] = useState(false);
+  const [worktreesBaseError, setWorktreesBaseError] = useState('');
 
   useEffect(() => {
     if (open) setThemeState(getTheme());
   }, [open]);
+
+  const loadSettings = useCallback(async () => {
+    try {
+      const s = await api.settings.get();
+      setWorktreesBase(s.worktrees_base ?? DEFAULT_WORKTREES_BASE);
+    } catch {
+      setWorktreesBase(DEFAULT_WORKTREES_BASE);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (open) loadSettings();
+  }, [open, loadSettings]);
+
+  const saveWorktreesBase = async () => {
+    setWorktreesBaseError('');
+    setWorktreesBaseSaving(true);
+    try {
+      const s = await api.settings.update({ worktrees_base: worktreesBase.trim() });
+      setWorktreesBase(s.worktrees_base ?? DEFAULT_WORKTREES_BASE);
+    } catch (e) {
+      setWorktreesBaseError(e instanceof Error ? e.message : 'Failed to save');
+    } finally {
+      setWorktreesBaseSaving(false);
+    }
+  };
 
   const sessions = tasks.filter(
     (t): t is Task & { openCodeSessionId: string } =>
@@ -65,7 +97,7 @@ export function SettingsDialog({ open, onOpenChange, tasks }: SettingsDialogProp
           </TabsList>
           <div className="flex-1 min-w-0 overflow-auto px-6 pb-6 pt-2">
             <TabsContent value="geral" className="mt-0 focus-visible:outline-none">
-              <div className="space-y-4">
+              <div className="space-y-6">
                 <div>
                   <p className="text-sm font-medium mb-2">Theme</p>
                   <p className="text-sm text-muted-foreground mb-3">
@@ -83,6 +115,34 @@ export function SettingsDialog({ open, onOpenChange, tasks }: SettingsDialogProp
                       </Button>
                     ))}
                   </div>
+                </div>
+                <div>
+                  <p className="text-sm font-medium mb-2">Worktree base path</p>
+                  <p className="text-sm text-muted-foreground mb-2">
+                    Git worktrees are created at <code className="text-xs bg-muted px-1 rounded">&lt;base&gt;/&lt;project name&gt;/&lt;branch name&gt;</code>. Default: <code className="text-xs bg-muted px-1 rounded">/tmp</code>.
+                  </p>
+                  <div className="flex gap-2 items-start">
+                    <input
+                      type="text"
+                      value={worktreesBase}
+                      onChange={(e) => setWorktreesBase(e.target.value)}
+                      onBlur={saveWorktreesBase}
+                      placeholder="/tmp"
+                      className="flex-1 min-w-0 rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                    />
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={saveWorktreesBase}
+                      disabled={worktreesBaseSaving}
+                    >
+                      {worktreesBaseSaving ? 'Saving…' : 'Save'}
+                    </Button>
+                  </div>
+                  {worktreesBaseError && (
+                    <p className="text-sm text-destructive mt-1">{worktreesBaseError}</p>
+                  )}
                 </div>
               </div>
             </TabsContent>

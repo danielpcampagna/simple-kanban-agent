@@ -4,11 +4,18 @@
  * VITE_OPENCODE_SERVER_URL (default http://127.0.0.1:4096).
  */
 
-const OPENCODE_BASE =
-  (import.meta.env.VITE_OPENCODE_SERVER_URL as string | undefined)?.trim() ||
-  'http://127.0.0.1:4096';
+const DEFAULT_OPENCODE_URL = 'http://127.0.0.1:4096';
 
-const base = OPENCODE_BASE.replace(/\/$/, '');
+const rawBase =
+  (import.meta.env.VITE_OPENCODE_SERVER_URL as string | undefined)?.trim() ||
+  DEFAULT_OPENCODE_URL;
+
+// Ensure we use an absolute OpenCode URL; otherwise the request might hit the
+// app origin and return HTML (e.g. SPA index), causing "is not valid JSON".
+const base =
+  rawBase.startsWith('http://') || rawBase.startsWith('https://')
+    ? rawBase.replace(/\/$/, '')
+    : DEFAULT_OPENCODE_URL;
 
 async function fetchOpenCode<T>(
   path: string,
@@ -21,11 +28,29 @@ async function fetchOpenCode<T>(
       ...options?.headers,
     },
   });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({ error: res.statusText }));
-    throw new Error((err as { error?: string }).error ?? res.statusText);
+  const contentType = res.headers.get('Content-Type') ?? '';
+  const isJson =
+    contentType.includes('application/json') ||
+    contentType.includes('application/vnd.api+json');
+  const text = await res.text();
+  if (!isJson || text.trimStart().startsWith('<')) {
+    if (!res.ok) {
+      throw new Error(`OpenCode: ${res.status} ${res.statusText}`);
+    }
+    throw new Error(
+      'OpenCode returned non-JSON (wrong URL or server down). Set VITE_OPENCODE_SERVER_URL to the OpenCode server URL (e.g. http://127.0.0.1:4096).'
+    );
   }
-  return res.json();
+  if (!res.ok) {
+    try {
+      const err = JSON.parse(text) as { error?: string };
+      throw new Error(err.error ?? res.statusText);
+    } catch (e) {
+      if (e instanceof Error && e.message !== res.statusText) throw e;
+      throw new Error(res.statusText);
+    }
+  }
+  return JSON.parse(text) as T;
 }
 
 export interface OpenCodeSession {
@@ -39,23 +64,38 @@ export interface OpenCodeMessage {
   parts?: unknown[];
 }
 
+/** Require absolute directory so OpenCode server uses it instead of its cwd. */
+function requireAbsoluteDirectory(directory: string): string {
+  const trimmed = directory.trim();
+  if (!trimmed) {
+    throw new Error('Session directory (worktree path) is required.');
+  }
+  const isAbsolute =
+    trimmed.startsWith('/') || /^[A-Za-z]:[\\/]/.test(trimmed);
+  if (!isAbsolute) {
+    throw new Error(
+      `Session directory must be an absolute path (e.g. /tmp/project/task/name). Got: ${trimmed}`
+    );
+  }
+  return trimmed;
+}
+
 export const opencode = {
-  /** POST /project/:projectID/session — create a session in a project with working directory. */
+  /** POST /session?directory=... — create a session with working directory (OpenCode server API). Directory must be absolute. */
   createSessionInProject: (
-    projectId: string,
+    _projectId: string,
     directory: string,
     title?: string | null
-  ) =>
-    fetchOpenCode<OpenCodeSession>(
-      `/project/${encodeURIComponent(projectId)}/session`,
-      {
-        method: 'POST',
-        body: JSON.stringify({
-          directory,
-          ...(title ? { title } : {}),
-        }),
-      }
-    ),
+  ) => {
+    const dir = requireAbsoluteDirectory(directory);
+    const query = new URLSearchParams({ directory: dir });
+    const body: { title?: string; directory?: string } = title ? { title } : {};
+    body.directory = dir;
+    return fetchOpenCode<OpenCodeSession>(`/session?${query}`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+  },
 
   /** GET /session/:id/message?limit=N */
   listMessages: (sessionId: string, limit?: number) => {

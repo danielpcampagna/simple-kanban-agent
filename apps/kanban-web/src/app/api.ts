@@ -141,4 +141,12 @@ export const api = {
         }),
       }),
   },
+  settings: {
+    get: () => fetchApi<{ worktrees_base: string }>('/api/settings'),
+    update: (patch: { worktrees_base?: string }) =>
+      fetchApi<{ worktrees_base: string }>('/api/settings', {
+        method: 'PATCH',
+        body: JSON.stringify(patch),
+      }),
+  },
 };

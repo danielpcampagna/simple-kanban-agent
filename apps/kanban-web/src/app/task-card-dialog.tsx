@@ -72,6 +72,13 @@ export function TaskCardDialog({
     }
   }, [open, activeTab, task.openCodeSessionId, loadMessages]);
 
+  // Refetch session messages every 5s while the user is on the Chat tab.
+  useEffect(() => {
+    if (!open || activeTab !== 'chat' || !task.openCodeSessionId) return;
+    const interval = setInterval(() => loadMessages(), 5000);
+    return () => clearInterval(interval);
+  }, [open, activeTab, task.openCodeSessionId, loadMessages]);
+
   useEffect(() => {
     if (open && activeTab === 'changes' && task.status === 'REVISION') {
       loadChanges();
@@ -116,16 +123,16 @@ export function TaskCardDialog({
 
   const handleStartSession = async () => {
     if (task.openCodeSessionId || startSessionLoading) return;
-    if (!project?.folderPath) {
-      setStartSessionError('Project folder is required to start a session');
+    if (!task.worktreePath) {
+      setStartSessionError('Worktree path is required (task worktree is created when the task is created)');
       return;
     }
     setStartSessionError('');
     setStartSessionLoading(true);
     try {
       const session = await opencode.createSessionInProject(
-        project.id,
-        project.folderPath,
+        project?.id ?? task.projectId ?? '',
+        task.worktreePath,
         task.title
       );
       const initialPrompt = `Task: ${task.title}\n\n${task.description || ''}`;
@@ -192,6 +199,7 @@ export function TaskCardDialog({
                 <p><span className="text-muted-foreground">Assignee:</span> {task.assignee ?? '—'}</p>
                 <p><span className="text-muted-foreground">Status:</span> {task.status}</p>
                 <p><span className="text-muted-foreground">Project folder:</span> {project?.folderPath ?? '—'}</p>
+                <p><span className="text-muted-foreground">Worktree path:</span> {task.worktreePath ?? '—'}</p>
                 <p><span className="text-muted-foreground">OpenCode session ID:</span> {task.openCodeSessionId ?? '—'}</p>
                 <p><span className="text-muted-foreground">Created:</span> {task.createdAt}</p>
                 {task.startedAt && <p><span className="text-muted-foreground">Started:</span> {task.startedAt}</p>}
@@ -238,7 +246,7 @@ export function TaskCardDialog({
               <CardDescription>
                 {task.openCodeSessionId
                   ? 'Session messages and replies.'
-                  : 'Start an agent session to chat, or move this task to Doing to start session and worktree.'}
+                  : 'Move this task to Doing to start the session automatically in the worktree, or start a session manually below.'}
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -247,7 +255,7 @@ export function TaskCardDialog({
                   <Button
                     size="sm"
                     onClick={handleStartSession}
-                    disabled={startSessionLoading || !project?.folderPath}
+                    disabled={startSessionLoading || !task.worktreePath}
                   >
                     {startSessionLoading ? 'Starting…' : 'Start OpenCode session'}
                   </Button>
