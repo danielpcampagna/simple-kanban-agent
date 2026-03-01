@@ -138,6 +138,10 @@ export const api = {
         method: 'POST',
         body: JSON.stringify({ feedback }),
       }),
+    startSession: (taskId: string) =>
+      fetchApi<Record<string, unknown>>(`/api/tasks/${taskId}/start-session`, {
+        method: 'POST',
+      }),
   },
   projects: {
     list: () => fetchApi<Record<string, unknown>[]>('/api/projects'),

@@ -38,6 +38,8 @@ export function TaskCardDialog({
   const [approveLoading, setApproveLoading] = useState(false);
   const [rejectLoading, setRejectLoading] = useState(false);
   const [rejectFeedback, setRejectFeedback] = useState('');
+  const [startSessionLoading, setStartSessionLoading] = useState(false);
+  const [startSessionError, setStartSessionError] = useState('');
 
   const loadMessages = useCallback(async () => {
     if (!task.openCodeSessionId) return;
@@ -106,6 +108,20 @@ export function TaskCardDialog({
       onOpenChange(false);
     } finally {
       setRejectLoading(false);
+    }
+  };
+
+  const handleStartSession = async () => {
+    if (task.openCodeSessionId || startSessionLoading) return;
+    setStartSessionError('');
+    setStartSessionLoading(true);
+    try {
+      const updated = await api.tasks.startSession(task.id);
+      onTaskUpdate(mapTaskFromApi(updated as Record<string, unknown>));
+    } catch (e) {
+      setStartSessionError(e instanceof Error ? e.message : 'Failed to start session');
+    } finally {
+      setStartSessionLoading(false);
     }
   };
 
@@ -207,13 +223,29 @@ export function TaskCardDialog({
               <CardDescription>
                 {task.openCodeSessionId
                   ? 'Session messages and replies.'
-                  : 'Move this task to Doing to start an agent session.'}
+                  : 'Start an agent session to chat, or move this task to Doing to start session and worktree.'}
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
+              {!task.openCodeSessionId && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    size="sm"
+                    onClick={handleStartSession}
+                    disabled={startSessionLoading}
+                  >
+                    {startSessionLoading ? 'Starting…' : 'Start OpenCode session'}
+                  </Button>
+                  {startSessionError && (
+                    <span className="text-sm text-destructive" role="alert">
+                      {startSessionError}
+                    </span>
+                  )}
+                </div>
+              )}
               <div className="min-h-[200px] max-h-[320px] overflow-y-auto rounded border bg-muted/30 p-3 space-y-2">
-                {messages.length === 0 && !task.openCodeSessionId && (
-                  <p className="text-sm text-muted-foreground">No session yet.</p>
+                {messages.length === 0 && !task.openCodeSessionId && !startSessionLoading && (
+                  <p className="text-sm text-muted-foreground">No session yet. Click the button above to create one.</p>
                 )}
                 {messages.length === 0 && task.openCodeSessionId && (
                   <p className="text-sm text-muted-foreground">No messages yet.</p>

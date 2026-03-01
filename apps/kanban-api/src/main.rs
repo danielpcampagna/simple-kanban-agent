@@ -63,6 +63,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/tasks/:id/changes", get(get_task_changes))
         .route("/api/tasks/:id/approve", post(approve_task))
         .route("/api/tasks/:id/reject", post(reject_task))
+        .route("/api/tasks/:id/start-session", post(post_task_start_session))
         .route("/api/fs/entries", get(get_fs_entries))
         .route("/api/fs/mkdir", post(post_fs_mkdir))
         .layer(cors)
@@ -342,6 +343,42 @@ async fn update_task(
         }
     }
 
+    Ok(Json(updated))
+}
+
+/// Create a new OpenCode session for the task and attach it. Fails if task already has a session.
+async fn post_task_start_session(
+    axum::extract::State(state): axum::extract::State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<Task>, ApiError> {
+    let task = state.store.task_by_id(&id).await.ok_or(ApiError::NotFound)?;
+    if task.open_code_session_id.is_some() {
+        return Err(ApiError::BadRequest(
+            "Task already has an OpenCode session".to_string(),
+        ));
+    }
+    let session = state
+        .opencode
+        .create_session(Some(&task.title))
+        .await
+        .map_err(ApiError::from_anyhow)?;
+    let initial_prompt = if let Some(project) = state.store.project_by_id(&task.project_id).await {
+        build_initial_agent_prompt(&task, &project)
+    } else {
+        format!("Task: {}\n\n{}", task.title, task.description)
+    };
+    let _ = state
+        .opencode
+        .send_message(&session.id, &initial_prompt)
+        .await;
+    let updated = state
+        .store
+        .update_task(&id, |t| {
+            t.open_code_session_id = Some(session.id.clone());
+        })
+        .await
+        .map_err(ApiError::from_anyhow)?
+        .ok_or(ApiError::NotFound)?;
     Ok(Json(updated))
 }
 
