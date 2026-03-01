@@ -22,11 +22,6 @@ interface TaskCardDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onTaskUpdate: (task: Task) => void;
-  /** When set, messages come from parent (background polling); otherwise loaded when Chat tab is open. */
-  sessionMessages?: OpenCodeMessage[];
-  onRefreshSession?: () => void;
-  /** Optional: trigger refresh for a session (e.g. right after creating one). */
-  refreshSessionMessages?: (sessionId: string) => void;
 }
 
 export function TaskCardDialog({
@@ -34,12 +29,9 @@ export function TaskCardDialog({
   open,
   onOpenChange,
   onTaskUpdate,
-  sessionMessages: sessionMessagesFromParent,
-  onRefreshSession,
-  refreshSessionMessages,
 }: TaskCardDialogProps) {
   const [activeTab, setActiveTab] = useState<'details' | 'chat' | 'changes'>('details');
-  const [localMessages, setLocalMessages] = useState<OpenCodeMessage[]>([]);
+  const [messages, setMessages] = useState<OpenCodeMessage[]>([]);
   const [chatInput, setChatInput] = useState('');
   const [chatLoading, setChatLoading] = useState(false);
   const [changes, setChanges] = useState<TaskChanges | null>(null);
@@ -50,16 +42,13 @@ export function TaskCardDialog({
   const [startSessionLoading, setStartSessionLoading] = useState(false);
   const [startSessionError, setStartSessionError] = useState('');
 
-  const messages =
-    sessionMessagesFromParent !== undefined ? sessionMessagesFromParent : localMessages;
-
   const loadMessages = useCallback(async () => {
     if (!task.openCodeSessionId) return;
     try {
       const list = await opencode.listMessages(task.openCodeSessionId, 50);
-      setLocalMessages(Array.isArray(list) ? list : []);
+      setMessages(Array.isArray(list) ? list : []);
     } catch {
-      setLocalMessages([]);
+      setMessages([]);
     }
   }, [task.openCodeSessionId]);
 
@@ -76,15 +65,10 @@ export function TaskCardDialog({
   }, [task.id]);
 
   useEffect(() => {
-    if (
-      open &&
-      activeTab === 'chat' &&
-      task.openCodeSessionId &&
-      sessionMessagesFromParent === undefined
-    ) {
+    if (open && activeTab === 'chat' && task.openCodeSessionId) {
       loadMessages();
     }
-  }, [open, activeTab, task.openCodeSessionId, sessionMessagesFromParent, loadMessages]);
+  }, [open, activeTab, task.openCodeSessionId, loadMessages]);
 
   useEffect(() => {
     if (open && activeTab === 'changes' && task.status === 'REVISION') {
@@ -99,8 +83,7 @@ export function TaskCardDialog({
     try {
       await opencode.sendMessage(task.openCodeSessionId, text);
       setChatInput('');
-      if (onRefreshSession) onRefreshSession();
-      else await loadMessages();
+      await loadMessages();
     } finally {
       setChatLoading(false);
     }
@@ -141,7 +124,6 @@ export function TaskCardDialog({
         open_code_session_id: session.id,
       });
       onTaskUpdate(mapTaskFromApi(updated as Record<string, unknown>));
-      refreshSessionMessages?.(session.id);
     } catch (e) {
       setStartSessionError(e instanceof Error ? e.message : 'Failed to start session');
     } finally {

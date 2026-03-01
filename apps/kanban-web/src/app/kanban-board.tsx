@@ -4,7 +4,6 @@ import { KanbanLane } from './kanban-lane';
 import { TaskCardDialog } from './task-card-dialog';
 import type { Task, LaneStatus } from './types';
 import { LANES } from './types';
-import type { OpenCodeMessage } from './opencode';
 
 const LANE_TITLES: Record<LaneStatus, string> = {
   TODO: 'To Do',
@@ -18,18 +17,9 @@ interface KanbanBoardProps {
   onTasksChange: (tasks: Task[]) => void;
   /** When set, lane changes are persisted via API and the returned task updates state. */
   onTaskStatusChange?: (taskId: string, newStatus: LaneStatus) => Promise<Task | void>;
-  /** Cache of OpenCode session messages (background polling). */
-  sessionMessages?: Record<string, OpenCodeMessage[]>;
-  refreshSessionMessages?: (sessionId: string) => void;
 }
 
-export function KanbanBoard({
-  tasks,
-  onTasksChange,
-  onTaskStatusChange,
-  sessionMessages = {},
-  refreshSessionMessages,
-}: KanbanBoardProps) {
+export function KanbanBoard({ tasks, onTasksChange, onTaskStatusChange }: KanbanBoardProps) {
   const [selectedTask, setSelectedTask] = useState<Task | null>(null);
 
   const tasksByLane = LANES.reduce(
@@ -100,17 +90,6 @@ export function KanbanBoard({
             );
             setSelectedTask(updated);
           }}
-          sessionMessages={
-            selectedTask.openCodeSessionId
-              ? sessionMessages[selectedTask.openCodeSessionId] ?? []
-              : undefined
-          }
-          onRefreshSession={
-            selectedTask.openCodeSessionId && refreshSessionMessages
-              ? () => refreshSessionMessages(selectedTask.openCodeSessionId!)
-              : undefined
-          }
-          refreshSessionMessages={refreshSessionMessages}
         />
       )}
     </>
