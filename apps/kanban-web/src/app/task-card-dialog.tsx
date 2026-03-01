@@ -19,6 +19,7 @@ import type { Task } from './types';
 
 interface TaskCardDialogProps {
   task: Task;
+  project?: { id: string; folderPath: string };
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onTaskUpdate: (task: Task) => void;
@@ -26,6 +27,7 @@ interface TaskCardDialogProps {
 
 export function TaskCardDialog({
   task,
+  project,
   open,
   onOpenChange,
   onTaskUpdate,
@@ -114,10 +116,18 @@ export function TaskCardDialog({
 
   const handleStartSession = async () => {
     if (task.openCodeSessionId || startSessionLoading) return;
+    if (!project?.folderPath) {
+      setStartSessionError('Project folder is required to start a session');
+      return;
+    }
     setStartSessionError('');
     setStartSessionLoading(true);
     try {
-      const session = await opencode.createSession(task.title);
+      const session = await opencode.createSessionInProject(
+        project.id,
+        project.folderPath,
+        task.title
+      );
       const initialPrompt = `Task: ${task.title}\n\n${task.description || ''}`;
       await opencode.sendMessage(session.id, initialPrompt);
       const updated = await api.tasks.update(task.id, {
@@ -238,7 +248,7 @@ export function TaskCardDialog({
                   <Button
                     size="sm"
                     onClick={handleStartSession}
-                    disabled={startSessionLoading}
+                    disabled={startSessionLoading || !project?.folderPath}
                   >
                     {startSessionLoading ? 'Starting…' : 'Start OpenCode session'}
                   </Button>

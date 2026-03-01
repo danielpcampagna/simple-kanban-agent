@@ -159,6 +159,7 @@ export function App() {
             )}
             <KanbanBoard
               tasks={tasks}
+              projects={projects}
               onTasksChange={handleTasksChange}
               onTaskStatusChange={apiReady ? handleTaskStatusChange : undefined}
             />

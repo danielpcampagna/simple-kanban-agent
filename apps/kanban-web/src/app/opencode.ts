@@ -40,12 +40,22 @@ export interface OpenCodeMessage {
 }
 
 export const opencode = {
-  /** POST /session — create a new session. */
-  createSession: (title?: string | null) =>
-    fetchOpenCode<OpenCodeSession>('/session', {
-      method: 'POST',
-      body: JSON.stringify(title ? { title } : {}),
-    }),
+  /** POST /project/:projectID/session — create a session in a project with working directory. */
+  createSessionInProject: (
+    projectId: string,
+    directory: string,
+    title?: string | null
+  ) =>
+    fetchOpenCode<OpenCodeSession>(
+      `/project/${encodeURIComponent(projectId)}/session`,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          directory,
+          ...(title ? { title } : {}),
+        }),
+      }
+    ),
 
   /** GET /session/:id/message?limit=N */
   listMessages: (sessionId: string, limit?: number) => {

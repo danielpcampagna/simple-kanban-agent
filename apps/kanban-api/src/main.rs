@@ -319,7 +319,15 @@ async fn update_task(
                 if let Ok((branch, path)) =
                     git_worktree::worktree_add(&repo_path, &worktree_path, &updated.id, &updated.title)
                 {
-                    if let Ok(session) = state.opencode.create_session(Some(&updated.title)).await {
+                    if let Ok(session) = state
+                        .opencode
+                        .create_session_in_project(
+                            &project.id,
+                            &path,
+                            Some(&updated.title),
+                        )
+                        .await
+                    {
                         let initial_prompt = build_initial_agent_prompt(&updated, &project);
                         let _ = state
                             .opencode

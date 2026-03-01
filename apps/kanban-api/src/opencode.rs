@@ -35,10 +35,16 @@ impl OpenCodeClient {
         Ok(ok.healthy)
     }
 
-    /// Create a new session. Body: { title?: string }
-    pub async fn create_session(&self, title: Option<&str>) -> anyhow::Result<OpenCodeSession> {
-        let url = format!("{}/session", self.base_url);
-        let body = CreateSessionRequest {
+    /// Create a new session in a project with a working directory. POST /project/:projectID/session with directory.
+    pub async fn create_session_in_project(
+        &self,
+        project_id: &str,
+        directory: &str,
+        title: Option<&str>,
+    ) -> anyhow::Result<OpenCodeSession> {
+        let url = format!("{}/project/{}/session", self.base_url, project_id);
+        let body = CreateProjectSessionRequest {
+            directory: directory.to_string(),
             title: title.map(String::from),
         };
         let res = self
@@ -47,11 +53,11 @@ impl OpenCodeClient {
             .json(&body)
             .send()
             .await
-            .context("opencode create session request")?;
+            .context("opencode create session in project request")?;
         let session = res
             .json::<OpenCodeSession>()
             .await
-            .context("opencode create session parse")?;
+            .context("opencode create session in project parse")?;
         Ok(session)
     }
 
@@ -109,7 +115,8 @@ struct HealthResponse {
 }
 
 #[derive(Serialize)]
-struct CreateSessionRequest {
+struct CreateProjectSessionRequest {
+    directory: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     title: Option<String>,
 }

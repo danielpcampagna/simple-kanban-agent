@@ -3,6 +3,7 @@ import { DragDropContext, type DropResult } from '@hello-pangea/dnd';
 import { KanbanLane } from './kanban-lane';
 import { TaskCardDialog } from './task-card-dialog';
 import type { Task, LaneStatus } from './types';
+import type { Project } from './types';
 import { LANES } from './types';
 
 const LANE_TITLES: Record<LaneStatus, string> = {
@@ -14,13 +15,23 @@ const LANE_TITLES: Record<LaneStatus, string> = {
 
 interface KanbanBoardProps {
   tasks: Task[];
+  projects: Project[];
   onTasksChange: (tasks: Task[]) => void;
   /** When set, lane changes are persisted via API and the returned task updates state. */
   onTaskStatusChange?: (taskId: string, newStatus: LaneStatus) => Promise<Task | void>;
 }
 
-export function KanbanBoard({ tasks, onTasksChange, onTaskStatusChange }: KanbanBoardProps) {
+export function KanbanBoard({
+  tasks,
+  projects,
+  onTasksChange,
+  onTaskStatusChange,
+}: KanbanBoardProps) {
   const [selectedTask, setSelectedTask] = useState<Task | null>(null);
+  const selectedProject =
+    selectedTask != null
+      ? projects.find((p) => p.id === selectedTask.projectId)
+      : undefined;
 
   const tasksByLane = LANES.reduce(
     (acc, status) => {
@@ -82,6 +93,7 @@ export function KanbanBoard({ tasks, onTasksChange, onTaskStatusChange }: Kanban
       {selectedTask && (
         <TaskCardDialog
           task={selectedTask}
+          project={selectedProject}
           open={!!selectedTask}
           onOpenChange={(open) => !open && setSelectedTask(null)}
           onTaskUpdate={(updated) => {
