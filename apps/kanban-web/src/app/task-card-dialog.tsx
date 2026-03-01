@@ -17,6 +17,18 @@ import { api, mapTaskFromApi, type TaskChanges } from './api';
 import { createClient, type OpenCodeMessage } from './opencode';
 import type { Task } from './types';
 
+/** True when the last message has its last part with type "step-finish" and reason "stop" (task done or needs user intervention). */
+function lastMessageHasStepFinishStop(messages: OpenCodeMessage[]): boolean {
+  if (messages.length === 0) return false;
+  const last = messages[messages.length - 1];
+  const parts = last.parts;
+  if (!Array.isArray(parts) || parts.length === 0) return false;
+  const lastPart = parts[parts.length - 1];
+  if (!lastPart || typeof lastPart !== 'object') return false;
+  const p = lastPart as { type?: string; reason?: string };
+  return p.type === 'step-finish' && p.reason === 'stop';
+}
+
 
 interface TaskCardDialogProps {
   task: Task;
@@ -60,10 +72,17 @@ export function TaskCardDialog({
             ? (list as { messages: OpenCodeMessage[] }).messages
             : []);
       setMessages(arr);
+      // When the agent finishes a step with reason "stop", move task to REVISION for user review.
+      if (task.status === 'DOING' && lastMessageHasStepFinishStop(arr)) {
+        api.tasks
+          .update(task.id, { status: 'REVISION' })
+          .then((updated) => onTaskUpdate(mapTaskFromApi(updated as Record<string, unknown>)))
+          .catch(() => {});
+      }
     } catch {
       setMessages([]);
     }
-  }, [task.openCodeSessionId, opencodeClient]);
+  }, [task.openCodeSessionId, task.id, task.status, opencodeClient, onTaskUpdate]);
 
   const loadChanges = useCallback(async () => {
     try {
@@ -143,7 +162,7 @@ export function TaskCardDialog({
     try {
       const session = await opencodeClient.createSession(task.title);
       const taskContext = `Task: ${task.title}\n\n${task.description || ''}`;
-      const prompt = `${taskContext}\n\nStart coding RIGHT NOW. Do not ask anything else. Execute the task.`;
+      const prompt = `${taskContext}\n\nDo not ask for confirmation or clarification. Do not reply with a plan or questions—start writing code immediately in your first response. Execute the task now.`;
       await opencodeClient.promptAsync(session.id, prompt);
       const updated = await api.tasks.update(task.id, {
         open_code_session_id: session.id,

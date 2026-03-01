@@ -97,7 +97,7 @@ export function App() {
           const prompt = [
             taskContext,
             '',
-            'Start coding RIGHT NOW. Do not ask anything else. Execute the task.',
+            'Do not ask for confirmation or clarification. Do not reply with a plan or questions—start writing code immediately in your first response. Execute the task now.',
           ].join('\n');
           const client = createClient(
             mapped.opencodeServerUrl,
