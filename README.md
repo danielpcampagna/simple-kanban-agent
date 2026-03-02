@@ -1,6 +1,6 @@
 # Kanban Agent
 
-A multi-agent coding tool managed by a Kanban board. See [PRD.md](./PRD.md) for full product requirements.
+A multi-agent coding tool managed by a Kanban board. Tasks move through lanes (TODO → DOING → REVISION → COMPLETED); moving a task to **DOING** starts an OpenCode agent in that task’s git worktree. You review changes in the **Changes** tab (commits + side-by-side file diffs) and approve to merge into main. See [PRD.md](./PRD.md) for full product requirements.
 
 ## Quick start
 
@@ -9,13 +9,12 @@ pnpm install
 pnpm dev
 ```
 
-This starts three services via Nx (in parallel):
+This starts two services via Nx (in parallel):
 
 - **Frontend:** `http://localhost:4200` — `apps/kanban-web` (Vite + React + Shadcn)
 - **Backend API:** `http://127.0.0.1:3000` — `apps/kanban-api` (Rust, Axum)
-- **OpenCode server:** `http://127.0.0.1:4096` — `opencode serve` for agent sessions
 
-The **web app** connects **directly** to the OpenCode server for session creation and chat (messages). The **API** connects to OpenCode when moving a card to **Doing** (creates worktree + session + initial prompt).
+There is **no global OpenCode server**. When you move a card to **DOING**, the **backend** starts a dedicated `opencode serve` instance in that task’s worktree and returns the server URL and password to the frontend. The **frontend** then connects directly to that per-task OpenCode server for the **Chat** tab (real-time messages via SSE) and sends an initial prompt so the agent starts coding immediately. When the agent finishes, the task is auto-moved to **REVISION**; you review commits and file diffs, then approve (merge worktree into main and stop the server) or reject with feedback.
 
 - **UI package:** `packages/ui` (isolated Shadcn components)
 
@@ -25,48 +24,45 @@ The **web app** connects **directly** to the OpenCode server for session creatio
 |-----|-------------|
 | `KANBAN_DATA_DIR` | Directory for JSON store (default: `./data`) |
 | `KANBAN_WORKTREES_DIR` | Directory for git worktrees (default: `./worktrees`) |
-| `OPENCODE_SERVER_URL` | OpenCode server URL used by the API (default: `http://127.0.0.1:4096`) |
-| `OPENCODE_SERVER_PORT` | Port for the OpenCode server when started by Nx (default: `4096`) |
-| `OPENCODE_SERVER_HOSTNAME` | Hostname for the OpenCode server (default: `127.0.0.1`) |
-| `OPENCODE_CORS` | CORS origin for the OpenCode server; set to the web app origin (e.g. `http://localhost:4200`) so the frontend can call OpenCode directly |
-| `VITE_OPENCODE_SERVER_URL` | OpenCode server URL used by the **frontend** for sessions and chat (default: `http://127.0.0.1:4096`) |
+| `KANBAN_CORS_ORIGIN` | CORS origin for per-task OpenCode servers (default: `http://localhost:4200`) |
 | `KANBAN_BROWSE_ROOT` | Root path for the folder browser in “New project” (default: cwd, then `$HOME`). Only paths under this root can be selected. |
+
+### Build requirements (API)
+
+Building the Rust API may require **cmake** and a C++ toolchain (used by `opencode-sdk-rs` / BoringSSL). Install them if you see a build error about cmake. See [docs/OPENCODE_SERVER.md](./docs/OPENCODE_SERVER.md) for details.
 
 ## Development
 
-Services are started with **Nx** (no longer `concurrently`). The root script `pnpm dev` runs three Nx projects in parallel:
+Services are started with **Nx**. The root script `pnpm dev` runs two Nx projects in parallel:
 
-| Nx project         | Role              | Default URL              | Config |
-|--------------------|-------------------|--------------------------|--------|
-| `@kanban-ai/kanban-web` | Vite frontend     | `http://localhost:4200`   | `apps/kanban-web` |
-| `kanban-api`       | Rust API          | `http://127.0.0.1:3000`  | `apps/kanban-api/project.json` |
-| `opencode-server`  | OpenCode server   | `http://127.0.0.1:4096`  | `apps/opencode-server/project.json` + `run-serve.sh` |
+| Nx project | Role | Default URL |
+|------------|------|--------------|
+| `@kanban-ai/kanban-web` | Vite frontend | `http://localhost:4200` |
+| `kanban-api` | Rust API | `http://127.0.0.1:3000` |
 
-- The **frontend** talks to OpenCode directly via `VITE_OPENCODE_SERVER_URL` (default `http://127.0.0.1:4096`) for creating sessions and listing/sending chat messages.
-- The **API** talks to OpenCode via `OPENCODE_SERVER_URL` only when moving a card to **Doing** (worktree + session + initial prompt). It does not spawn OpenCode; Nx starts it.
+The **frontend** uses the Kanban API for projects and tasks. When a task has status DOING and a per-task OpenCode server, the frontend uses `task.opencodeServerUrl` and `task.opencodeServerPassword` (returned by the API) to talk to that OpenCode instance for sessions and chat. The **API** starts and stops `opencode serve` per task only (lifecycle only; it does not proxy OpenCode traffic).
 
 ### Running services
 
 ```bash
-# All three (recommended)
+# Both (recommended)
 pnpm dev
 
 # Individual services
 pnpm nx run @kanban-ai/kanban-web:serve
 pnpm nx run kanban-api:serve
-pnpm nx run opencode-server:serve
 ```
 
 ### Scripts
 
-| Script       | Command |
-|-------------|---------|
-| `pnpm dev`  | `nx run-many -t serve --projects=@kanban-ai/kanban-web,kanban-api,opencode-server --parallel` |
-| `pnpm start`| Same as `dev` |
-| `pnpm build`| Build web + API (`nx run-many -t build --projects=@kanban-ai/kanban-web,kanban-api`) |
+| Script | Command |
+|--------|---------|
+| `pnpm dev` | `nx run-many -t serve --projects=@kanban-ai/kanban-web,kanban-api --parallel` |
+| `pnpm start` | Same as `dev` |
+| `pnpm build` | Build web + API (`nx run-many -t build --projects=@kanban-ai/kanban-web,kanban-api`) |
 | `pnpm build:api` | Build API only (`nx run kanban-api:build`) |
 
-More detail: [docs/DEVELOPMENT.md](./docs/DEVELOPMENT.md).
+More detail: [docs/DEVELOPMENT.md](./docs/DEVELOPMENT.md). OpenCode integration: [docs/OPENCODE_SERVER.md](./docs/OPENCODE_SERVER.md).
 
 ---
 
