@@ -1,10 +1,46 @@
 //! Git worktree: add (create branch + worktree), remove, list commits, diff.
-//! Uses `git` CLI for reliability.
+//! Uses `git` CLI for reliability. Diffs are worktree branch vs default branch (main/master).
 
 use anyhow::{Context, Result};
 use serde::Serialize;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
+
+/// Resolve the git repository root from any path inside the repo or a worktree.
+pub fn git_repo_root(path: &Path) -> Result<PathBuf> {
+    let path = path.canonicalize().context("path canonicalize")?;
+    let out = Command::new("git")
+        .args(["-C", &path.to_string_lossy(), "rev-parse", "--show-toplevel"])
+        .output()
+        .context("git rev-parse --show-toplevel")?;
+    if !out.status.success() {
+        anyhow::bail!(
+            "not a git repo or worktree: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+    let root = std::str::from_utf8(out.stdout.as_slice())
+        .context("utf8")?
+        .trim()
+        .trim_end_matches('\n');
+    Ok(PathBuf::from(root))
+}
+
+/// Detect the default branch (main or master) for the repository.
+pub fn default_branch(repo_path: &Path) -> Result<String> {
+    let repo_path = repo_path.canonicalize().context("repo path")?;
+    for name in ["main", "master"] {
+        let out = Command::new("git")
+            .current_dir(&repo_path)
+            .args(["rev-parse", "--verify", name])
+            .output()
+            .context("git rev-parse --verify")?;
+        if out.status.success() {
+            return Ok(name.to_string());
+        }
+    }
+    anyhow::bail!("could not determine default branch (no main or master)")
+}
 
 /// Branch name used by git (e.g. "task/slug-taskid"). Use branch_slug_for_path() for a path-safe component.
 pub fn branch_name_from_title(task_id: &str, title: &str) -> String {
@@ -103,10 +139,11 @@ pub struct CommitInfo {
     pub time: String,
 }
 
-/// List commits in worktree branch that are not in main.
+/// List commits in worktree branch that are not in the default branch.
 pub fn worktree_commits(repo_path: &Path, branch: &str) -> Result<Vec<CommitInfo>> {
-    let repo_path = repo_path.canonicalize().context("repo path")?;
-    let range = format!("main..{}", branch);
+    let repo_path = git_repo_root(repo_path)?;
+    let base = default_branch(&repo_path)?;
+    let range = format!("{}..{}", base, branch);
     let out = Command::new("git")
         .current_dir(&repo_path)
         .args(["log", &range, "--format=%H%n%s%n%an%n%at"])
@@ -140,13 +177,14 @@ pub struct FileDiff {
     pub diff: String,
 }
 
-/// Diff worktree branch vs main.
+/// Diff worktree branch vs default branch. Returns per-file unified diffs (no color) for frontend display.
 pub fn worktree_diff(repo_path: &Path, branch: &str) -> Result<Vec<FileDiff>> {
-    let repo_path = repo_path.canonicalize().context("repo path")?;
-    let range = format!("main..{}", branch);
+    let repo_path = git_repo_root(repo_path)?;
+    let base = default_branch(&repo_path)?;
+    let range = format!("{}..{}", base, branch);
     let out = Command::new("git")
         .current_dir(&repo_path)
-        .args(["diff", &range, "--name-only"])
+        .args(["diff", "--no-color", &range, "--name-only"])
         .output()
         .context("git diff name-only")?;
     if !out.status.success() {
@@ -161,7 +199,7 @@ pub fn worktree_diff(repo_path: &Path, branch: &str) -> Result<Vec<FileDiff>> {
     for path in names {
         let out = Command::new("git")
             .current_dir(&repo_path)
-            .args(["diff", &range, "--", &path])
+            .args(["diff", "--no-color", &range, "--", &path])
             .output()
             .context("git diff file")?;
         let diff = if out.status.success() {
@@ -174,7 +212,7 @@ pub fn worktree_diff(repo_path: &Path, branch: &str) -> Result<Vec<FileDiff>> {
     if files.is_empty() {
         let out = Command::new("git")
             .current_dir(&repo_path)
-            .args(["diff", &format!("main..{}", branch)])
+            .args(["diff", "--no-color", &range])
             .output()
             .context("git diff all")?;
         if out.status.success() {
@@ -190,30 +228,22 @@ pub fn worktree_diff(repo_path: &Path, branch: &str) -> Result<Vec<FileDiff>> {
     Ok(files)
 }
 
-/// Merge branch into default branch (main or master).
+/// Merge worktree branch into the default branch (main or master).
 pub fn merge_branch_into_main(repo_path: &Path, branch: &str) -> Result<()> {
-    let repo_path = repo_path.canonicalize().context("repo path")?;
+    let repo_path = git_repo_root(repo_path)?;
+    let main_branch = default_branch(&repo_path)?;
     let out = Command::new("git")
         .current_dir(&repo_path)
-        .args(["checkout", "main"])
+        .args(["checkout", &main_branch])
         .output()
-        .context("git checkout main")?;
-    let main_branch = if out.status.success() {
-        "main"
-    } else {
-        let out = Command::new("git")
-            .current_dir(&repo_path)
-            .args(["checkout", "master"])
-            .output()
-            .context("git checkout master")?;
-        if !out.status.success() {
-            anyhow::bail!(
-                "git checkout main/master failed: {}",
-                String::from_utf8_lossy(&out.stderr)
-            );
-        }
-        "master"
-    };
+        .context("git checkout default branch")?;
+    if !out.status.success() {
+        anyhow::bail!(
+            "git checkout {} failed: {}",
+            main_branch,
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
     let out = Command::new("git")
         .current_dir(&repo_path)
         .args(["merge", branch, "--no-edit"])
@@ -227,7 +257,7 @@ pub fn merge_branch_into_main(repo_path: &Path, branch: &str) -> Result<()> {
     }
     let _ = Command::new("git")
         .current_dir(&repo_path)
-        .args(["checkout", main_branch])
+        .args(["checkout", &main_branch])
         .output();
     Ok(())
 }

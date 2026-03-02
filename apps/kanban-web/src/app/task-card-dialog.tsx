@@ -14,8 +14,10 @@ import {
   DialogFooter,
 } from '@kanban-ai/ui';
 import { api, mapTaskFromApi, type TaskChanges } from './api';
+import { buildAgentPrompt } from './agent-prompt';
 import { createClient, type OpenCodeMessage } from './opencode';
 import type { Task } from './types';
+import { FileDiffView } from './file-diff-view';
 
 /** True when the last message has its last part with type "step-finish" and reason "stop" (task done or needs user intervention). */
 function lastMessageHasStepFinishStop(messages: OpenCodeMessage[]): boolean {
@@ -162,7 +164,7 @@ export function TaskCardDialog({
     try {
       const session = await opencodeClient.createSession(task.title);
       const taskContext = `Task: ${task.title}\n\n${task.description || ''}`;
-      const prompt = `${taskContext}\n\nDo not ask for confirmation or clarification. Do not reply with a plan or questions—start writing code immediately in your first response. Execute the task now.`;
+      const prompt = buildAgentPrompt(taskContext);
       await opencodeClient.promptAsync(session.id, prompt);
       const updated = await api.tasks.update(task.id, {
         open_code_session_id: session.id,
@@ -353,13 +355,13 @@ export function TaskCardDialog({
                   )}
                   {changes.files.length > 0 && (
                     <div>
-                      <h4 className="text-sm font-medium mb-2">File diffs</h4>
-                      <div className="space-y-3 max-h-[300px] overflow-y-auto">
-                        {changes.files.map((f) => (
-                          <div key={f.path} className="rounded border overflow-hidden">
-                            <div className="bg-muted px-2 py-1 text-xs font-medium">{f.path}</div>
-                            <pre className="p-2 text-xs overflow-x-auto bg-muted/50 whitespace-pre-wrap">{f.diff || '(no diff)'}</pre>
-                          </div>
+                      <h4 className="text-sm font-medium mb-2">File diffs (worktree vs default branch)</h4>
+                      <p className="text-xs text-muted-foreground mb-2">
+                        Left: {changes.base_branch ?? 'main'}. Right: {changes.compare_branch ?? 'worktree'}. Red = deleted, green = added.
+                      </p>
+                      <div className="space-y-2 max-h-[500px] overflow-y-auto">
+                        {changes.files.map((f, idx) => (
+                          <FileDiffView key={f.path} file={f} defaultOpen={idx === 0} />
                         ))}
                       </div>
                     </div>

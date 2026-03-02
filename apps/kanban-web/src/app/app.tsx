@@ -4,6 +4,7 @@ import { CreateProjectDialog } from './create-project-dialog';
 import { CreateTaskDialog } from './create-task-dialog';
 import { SettingsDialog } from './settings-dialog';
 import { api, mapTaskFromApi, mapProjectFromApi } from './api';
+import { buildAgentPrompt } from './agent-prompt';
 import { createClient } from './opencode';
 import type { Task, Project } from './types';
 import { Button } from '@kanban-ai/ui';
@@ -94,11 +95,7 @@ export function App() {
             mapped.description || '',
             project?.description ? `\n\nProject context: ${project.description}` : '',
           ].join('\n').trim();
-          const prompt = [
-            taskContext,
-            '',
-            'Do not ask for confirmation or clarification. Do not reply with a plan or questions—start writing code immediately in your first response. Execute the task now.',
-          ].join('\n');
+          const prompt = buildAgentPrompt(taskContext);
           const client = createClient(
             mapped.opencodeServerUrl,
             mapped.opencodeServerPassword

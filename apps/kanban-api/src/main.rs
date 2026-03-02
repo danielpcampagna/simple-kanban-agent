@@ -405,14 +405,23 @@ async fn get_task_changes(
         .await
         .ok_or(ApiError::NotFound)?;
     let repo_path = PathBuf::from(&project.folder_path);
+    let repo_root = git_worktree::git_repo_root(&repo_path).map_err(ApiError::from_anyhow)?;
+    let base_branch = git_worktree::default_branch(&repo_root).map_err(ApiError::from_anyhow)?;
     let commits = git_worktree::worktree_commits(&repo_path, branch)
         .map_err(ApiError::from_anyhow)?;
     let files = git_worktree::worktree_diff(&repo_path, branch).map_err(ApiError::from_anyhow)?;
-    Ok(Json(TaskChangesResponse { commits, files }))
+    Ok(Json(TaskChangesResponse {
+        base_branch: base_branch.clone(),
+        compare_branch: branch.to_string(),
+        commits,
+        files,
+    }))
 }
 
 #[derive(Serialize)]
 struct TaskChangesResponse {
+    base_branch: String,
+    compare_branch: String,
     commits: Vec<git_worktree::CommitInfo>,
     files: Vec<git_worktree::FileDiff>,
 }

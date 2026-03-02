@@ -66,6 +66,8 @@ export interface FileDiff {
 }
 
 export interface TaskChanges {
+  base_branch: string;
+  compare_branch: string;
   commits: CommitInfo[];
   files: FileDiff[];
 }
