@@ -1,0 +1,41 @@
+[
+  {
+    "id": "f0ea3c70-4994-4766-9c02-03d35334f747",
+    "title": "Create Snake Game",
+    "description": "Create a detailed prompt to guide the development of a Snake game.\n\nThe prompt should include requirements for game mechanics, controls, scoring system, and user interface. Consider how the snake moves, grows when collecting items, and how the game ends. Specify platform or language preferences if any, as well as any desired features like increasing difficulty, sound effects, or graphical style.\n\n# Steps\n\n1. Define snake movement and controls (e.g., arrow keys, WASD).\n2. Specify food spawning logic and how the snake grows.\n3. Describe scoring and length tracking.\n4. Explain game over conditions (e.g., snake collides with itself or walls).\n5. Optional: Add difficulty progression, sound, and visual elements.\n\n# Output Format\n\nA comprehensive prompt text that can be used directly or adapted to generate or code a Snake game.\n\n# Examples\n\n\"Develop a classic Snake game where the player controls the snake using arrow keys. The snake grows by one unit whenever it eats the randomly spawning food. The game ends if the snake hits the boundary or itself. Keep the score visible, and increase the snake's speed as the score increases. Add simple sound effects for eating food and game over events.\"",
+    "status": "REVISION",
+    "project_id": "cbd6446d-189d-4177-aba9-e77a6d68dafb",
+    "open_code_session_id": "ses_3545f263effetPUe2T3ByJXxbU",
+    "created_at": "2026-03-01T22:59:25.965261621+00:00",
+    "started_at": "2026-03-01T22:59:27.585846352+00:00",
+    "worktree_path": "/tmp/test22/task/create-snake-game-f0ea3c70-4994-4766-9c02-03d35334f747",
+    "worktree_branch": "task/create-snake-game-f0ea3c70-4994-4766-9c02-03d35334f747",
+    "opencode_server_url": "http://127.0.0.1:4096",
+    "opencode_server_password": "1898d9d64095055d-7c3a560bc0426514"
+  },
+  {
+    "id": "2ab35e8d-f313-4b3f-ba24-10a6ce6ae551",
+    "title": "Start Game Creation",
+    "description": "Create a detailed prompt to guide the development of a Snake game.\n\nThe prompt should include requirements for game mechanics, controls, scoring system, and user interface. Consider how the snake moves, grows when collecting items, and how the game ends. Specify platform or language preferences if any, as well as any desired features like increasing difficulty, sound effects, or graphical style.\n\n# Steps\n\n1. Define snake movement and controls (e.g., arrow keys, WASD).\n2. Specify food spawning logic and how the snake grows.\n3. Describe scoring and length tracking.\n4. Explain game over conditions (e.g., snake collides with itself or walls).\n5. Optional: Add difficulty progression, sound, and visual elements.\n\n# Output Format\n\nA comprehensive prompt text that can be used directly or adapted to generate or code a Snake game.\n\n# Examples\n\n\"Develop a classic Snake game where the player controls the snake using arrow keys. The snake grows by one unit whenever it eats the randomly spawning food. The game ends if the snake hits the boundary or itself. Keep the score visible, and increase the snake's speed as the score increases. Add simple sound effects for eating food and game over events.\"",
+    "status": "COMPLETED",
+    "project_id": "2cc8c986-dd0b-4d8b-9960-5c6fe67143c9",
+    "open_code_session_id": "ses_353998613ffeGfNQ71BXSiH6m1",
+    "created_at": "2026-03-02T02:35:15.057130007+00:00",
+    "started_at": "2026-03-02T02:35:19.235308693+00:00",
+    "completed_at": "2026-03-02T02:37:47.702359904+00:00"
+  },
+  {
+    "id": "759c1e2e-a143-46db-ab94-d05cd67df845",
+    "title": "Implement the game",
+    "description": "Implement the game as described in snake_game_prompt.md",
+    "status": "REVISION",
+    "project_id": "2cc8c986-dd0b-4d8b-9960-5c6fe67143c9",
+    "open_code_session_id": "ses_353962626ffeVFOQ4v8fsjbCZG",
+    "created_at": "2026-03-02T02:39:00.640736290+00:00",
+    "started_at": "2026-03-02T02:39:02.179497534+00:00",
+    "worktree_path": "/tmp/test23/task/implement-the-game-759c1e2e-a143-46db-ab94-d05cd67df845",
+    "worktree_branch": "task/implement-the-game-759c1e2e-a143-46db-ab94-d05cd67df845",
+    "opencode_server_url": "http://127.0.0.1:4097",
+    "opencode_server_password": "1898e5d1b2de09c2-a6e73ae04efeae4d"
+  }
+]
